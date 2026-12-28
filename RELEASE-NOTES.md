@@ -15,6 +15,8 @@ FFR now covers all of Leonida: 17 departments, calls anywhere on the map, printe
 **On patrol**
 
 - **Calls near you.** Calls appear 200 m to 1.25 km away, anywhere on the map. Store alarms can happen at 177 more businesses.
+- **Calls that finish.** A call tells you when it is over and closes when you drive away. A call you accept at its own scene moves to another street.
+- **Fairer chases.** Looking away no longer counts as losing a driver, and nobody escapes while you are close behind.
 - **New calls.** Street fight, suspicious person, and hit and run.
 - **Radar and plate reader.** New units. Lock a speed with its plate, or set a limit and let the radar lock the first car above it.
 - **Backup.** In a pursuit, one car chases and the others follow in a line. A Dispatch setting, off by default, sends a unit to serious calls.
