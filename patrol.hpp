@@ -34,7 +34,9 @@ enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear,
     // 0.8.2: breath test for the stopped driver, without going through Talk. Appended likewise.
     BreathTest,
     // 0.8.2: hold the fastest car on the radar, with its plate. Appended likewise.
-    LockRadar };
+    LockRadar,
+    // Walk-up prompt at a station point; FieldHint::key is the Site. The radio opens its page. Appended likewise.
+    StationPoint };
 // 0.7.0 Test #5: VIbrant FR presets, key n = presets36[n-1] in vibrant/preset_pack.hpp.
 inline constexpr const wchar_t* lightPresets[]{L"W Split",L"Crossfire",L"W Double",L"W SigAlert",L"W Comet",L"W Action",
     L"FS Double 80",L"FS Double120",L"FS Triple90",L"FS Quad75",L"FS Legend",L"Amber Sweep",L"DVI Sync",L"DVI Ultra 12",L"DVI Ultra"};
@@ -60,6 +62,7 @@ bool atMotorPool(gps::Position p);
 // A department whose services are physical points: the one the player stands at (Duty, Armory, Locker, MotorPool, Workshop).
 std::optional<Site> deskPoint(gps::Position p,bool duty);
 bool ownPoints(); // the department has a station with its own points
+bool atWorkshop(gps::Position p); // in the workshop bay of any department
 bool gasServiceAvailable();
 Location stationArrival();
 const std::vector<Entry>& vehicles();
@@ -72,12 +75,17 @@ enum Prompt : unsigned { FreezePrompt=1, CuffPrompt=2, EscortPrompt=4, StopEscor
 struct TargetPrompt { unsigned mask=0; Ped ped{}; Vehicle car{}; };
 TargetPrompt targetOptions();
 TargetPrompt towMarkOption();
-struct FieldHint { Action action=Action::Release; Ped ped{}; Vehicle car{}; const wchar_t* label=nullptr; unsigned generation=0; bool native=false; float anchorY=0.f,anchorZ=.75f; };
+struct FieldHint { Action action=Action::Release; Ped ped{}; Vehicle car{}; const wchar_t* label=nullptr; unsigned generation=0; bool native=false; float anchorY=0.f,anchorZ=.75f;
+    // Walk-up prompts only (walk-up.inc). key: the seat, the Site, or 1 for filled bags. placed: shown at the world position `at`.
+    uint64_t key=0; bool walkUp=false,placed=false; Vector3 at{}; };
 // talkKey: the radio would open a conversation on physical H now (no menu, phone or H rebinding).
-void allowFieldInteractions(bool allowed,bool nativeTow=false,bool talkKey=false);
+// dutyPrompt: off duty, the "Go on duty" prompt may show.
+void allowFieldInteractions(bool allowed,bool nativeTow=false,bool talkKey=false,bool dutyPrompt=false);
 // A native Talk completion (focus group B45525E9 child F0D89AC9), taken once by the radio within
 // one second. The radio re-checks the live talk focus before opening the dialogue.
 FieldHint takeNativeTalk();
+// A walk-up press that opens a radio page (StationPoint, Book), taken once by the radio within one second.
+FieldHint takeWalkUp();
 // Cosmetic prop while the menu is open: 0 none, 1 radio (walkie), 2 MDT (tablet).
 void setHandheld(unsigned wanted);
 FieldHint fieldHint();

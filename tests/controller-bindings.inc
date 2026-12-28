@@ -65,6 +65,48 @@ static void exerciseControllerBindings(){
         page->buttons=0;pad(0);published(true);require(!opened);
         page->buttons=0;pad(0);closeRadio();releaseHold();patrol::capturedAction.reset();
     }
+    {
+        // Plain A selects and plain B goes back while the radio is open. A saved shortcut on A works
+        // only while it is closed, and a chord that contains A fires nothing but its own row.
+        const auto savedRows=padRows;
+        const auto both=[&](UINT buttons){
+            LONG bits=0;
+            for(unsigned i=0;i<menuInput::count;++i) if(menuInput::buttons[i]&buttons) bits|=1L<<i;
+            page->buttons=bits;pad(buttons);
+        };
+        constexpr UINT B=XINPUT_GAMEPAD_B;
+        padRows.push_back({A,{Page::Requests,L"EMS"},L"0x1000"});
+        toggle(Page::Radio);both(0);pick(L"Police services");
+        both(A);require(opened && menu==Page::Patrol && !patrol::capturedAction);
+        both(A);require(menu==Page::Patrol && !patrol::capturedAction); // held: once
+        both(0);both(B);require(opened && menu==Page::Radio);
+        both(B);require(opened && menu==Page::Radio);
+        // On the page that holds both rows: the chord sends its own, plain A only the highlighted one.
+        both(0);changePage(Page::Requests);pick(L"Fire department");both(LB);both(LB|A);
+        require(patrol::capturedAction && patrol::capturedAction->action==patrol::Action::RequestFire);
+        both(0);patrol::capturedAction.reset();both(A);
+        require(patrol::capturedAction && patrol::capturedAction->action==patrol::Action::RequestFire);
+        both(0);patrol::capturedAction.reset();changePage(Page::Radio);
+        both(B);require(!opened && ownsHold); // B stays from the game until it is released
+        both(0);require(!ownsHold);
+        both(A);require(opened && patrol::capturedAction && patrol::capturedAction->action==patrol::Action::RequestEMS);
+        both(0);closeRadio();releaseHold();patrol::capturedAction.reset();
+        // A control the player put on plain A keeps it.
+        // The button that answered a walk-up prompt opens the page and nothing more, even while it stays down.
+        chords[Select]=Right_;padRows.clear();
+        for(const UINT answer:{Y,A,UINT(XINPUT_GAMEPAD_B)}){
+            closeRadio();releaseHold();both(0);patrol::capturedAction.reset();
+            patrol::FieldHint point{patrol::Action::StationPoint,{},{},L"Walk-up",1,true};point.key=patrol::MotorPool;point.walkUp=true;
+            both(answer);patrol::walkUpForTest=point;both(answer);require(opened && menu==Page::Fleet);
+            both(answer);both(answer);require(opened && menu==Page::Fleet && !editingRow && !patrol::capturedAction);
+            both(0);require(opened && menu==Page::Fleet);
+        }
+        both(XINPUT_GAMEPAD_B);both(0);require(menu!=Page::Fleet); // a fresh B works again
+        closeRadio();releaseHold();both(0);patrol::capturedAction.reset();
+        padRows=savedRows;const auto freeze=std::exchange(chords[QuickFreeze],A);
+        toggle(Page::Radio);both(0);pick(L"Police services");both(A);require(menu==Page::Radio);
+        both(0);chords[QuickFreeze]=freeze;closeRadio();releaseHold();patrol::capturedAction.reset();
+    }
     // Another trainer menu owns the pad, or the phone is up: nothing.
     page->open=1;pad(LB|A);require(!opened && !patrol::capturedAction);pad(0);page->open=0;
     phoneRequested=true;pad(LB|A);require(!opened && !patrol::capturedAction);pad(0);phoneRequested=false;

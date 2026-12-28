@@ -3,13 +3,15 @@ void exerciseWorldInteraction() {
     static bool live,buttonDown,granted,despawned;
     static int sequence,removed;
     static Entity anchor;
+    static Vector3 placedAt;
     static std::string caption;
     const auto original=vh::runtime.call;
     vh::runtime.call=[]()->uint64_t* {
         std::fill(std::begin(ret),std::end(ret),0);
         if(current==0xD1F0E9882BD42914ull){ret[0]=!despawned;return ret;}
         if(current==W::create) {
-            expect(!live && args.size()==11 && args[0]==0x86466347u && !args[1] && !args[2]);
+            expect(!live && args.size()==11 && args[0]==0x86466347u && !args[8] && !args[10]);
+            std::memcpy(&placedAt,&args[1],sizeof placedAt);
             anchor={args[3],args[4]}; live=true; granted=false; caption.clear();ret[0]=++sequence;
         } else {
             expect(int(args[0])==sequence);
@@ -79,6 +81,30 @@ void exerciseWorldInteraction() {
         holdPad(XINPUT_GAMEPAD_X);buttonDown=true;pressed=stick.poll(tow,23350,label);
         expect(pressed && W::same(*pressed,tow));
         stick.clear();padNow={};buttonDown=false;
+    }
+    // Walk-up prompts: the next step, on a person or at a place, through the same prompt and press rules.
+    {
+        using A=patrol::Action;
+        W walk;ULONGLONG at=30000;
+        const auto person=[](A action,uint64_t key=0){patrol::FieldHint h{action,civilian,{},L"Walk-up",7,true};h.key=key;h.walkUp=true;return h;};
+        const auto place=[](A action,Vector3 spot,uint64_t key=0){patrol::FieldHint h{action,{},{},L"Walk-up",7,true};h.key=key;h.walkUp=h.placed=true;h.at=spot;return h;};
+        const auto shows=[&](const patrol::FieldHint& h){buttonDown=false;walk.poll(h,at+=1100,label);walk.poll(h,at+=1100,label);return live?caption:std::string();};
+        expect(shows(person(A::Cuff))=="Cuff" && anchor==civilian && !placedAt.x && !placedAt.y && !placedAt.z);
+        expect(shows(person(A::Drag))=="Escort" && shows(person(A::Book))=="Book at jail intake");
+        expect(shows(person(A::Seat,0))=="Seat in front passenger seat" && shows(person(A::Seat,1))=="Seat in rear left" && shows(person(A::Seat,2))=="Seat in rear right");
+        expect(shows(place(A::Photograph,{5,6,7,0}))=="Photograph evidence" && !anchor.valid() && placedAt.x==5.f && placedAt.y==6.f && placedAt.z==7.f);
+        expect(shows(place(A::CollectEvidence,{5,6,7,0}))=="Collect evidence" && shows(place(A::TakeBags,{5,6,7,0}))=="Take evidence bags" && shows(place(A::TakeBags,{5,6,7,0},1))=="Store evidence");
+        expect(shows(place(A::StationPoint,{5,6,7,0},patrol::Duty))=="Go on duty" && shows(place(A::StationPoint,{5,6,7,0},patrol::Armory))=="Armory" &&
+               shows(place(A::StationPoint,{5,6,7,0},patrol::Locker))=="Locker" && shows(place(A::StationPoint,{5,6,7,0},patrol::MotorPool))=="Motor pool");
+        // A spot measured a hand's width apart is the same prompt; another place is a new one.
+        const int kept=sequence;walk.poll(place(A::StationPoint,{5.1f,6,7,0},patrol::MotorPool),at+=20,label);expect(sequence==kept && live);
+        walk.poll(place(A::StationPoint,{9,6,7,0},patrol::MotorPool),at+=1100,label);expect(sequence==kept+1 && live);
+        // One press acts once and carries what it was pressed on.
+        buttonDown=true;pressed=walk.poll(place(A::StationPoint,{9,6,7,0},patrol::MotorPool),at+=20,label);
+        expect(pressed && pressed->action==A::StationPoint && pressed->key==patrol::MotorPool && !walk.poll(place(A::StationPoint,{9,6,7,0},patrol::MotorPool),at+=20,label));
+        // An unmarked hint of the same action is not a walk-up prompt.
+        auto plain=person(A::Cuff);plain.walkUp=false;expect(!walk.poll(plain,at+=1100,label) && !live);
+        walk.clear();buttonDown=false;
     }
     vh::runtime.call=original;
     puts("Native driver and tow interactions: entity, caption, press edge, retarget, invalidation and cleanup passed.");

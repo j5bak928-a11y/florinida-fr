@@ -41,7 +41,7 @@ Run Setup once per installation. Each folder keeps its own records and controls.
 
 ### 1. Get ready at the station
 
-Press **T** to open the radio. Use **Up/Down** to highlight a row, **Enter** to choose and **Left** to go back. On a controller, click **both sticks** together and navigate with the D-pad.
+Press **T** to open the radio. Use **Up/Down** to highlight a row, **Enter** to choose and **Left** to go back. On a controller, click **both sticks** together, navigate with the D-pad, choose with **A** and go back with **B**.
 
 - Choose **Police**, **Sheriff** or **Highway**, then your department. You can change it whenever you are off duty. Your officers, uniforms, cars, backup and MDC follow the choice. **Go on duty** and **Teleport to Station** are separate choices. At most departments you can start your shift anywhere. At **Hamlet**, walk to the floating clock inside the station instead: duty, armory, locker, motor pool and workshop are at their own icons there and not on the radio.
 - Choose **Go on duty**, then **17B3** (Seventeen Bravo Three), **17D2** (Seventeen Delta Two) or **17S1** (Seventeen Sierra One). Dispatch confirms the unit and the radio switches to **Available**. Your callsign appears at the top of the radio until you go off duty.
@@ -80,8 +80,8 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | --- | --- |
 | T / both sticks | Toggle the radio |
 | Up, Down / D-pad | Move between rows |
-| Enter, Right, left-click / D-pad Right | Select the highlighted row. Clicking uses the highlighted row regardless of cursor position. |
-| Left / D-pad Left | Back or close |
+| Enter, Right, left-click / A or D-pad Right | Select the highlighted row. Clicking uses the highlighted row regardless of cursor position. |
+| Left / B or D-pad Left | Back or close |
 | Hold Alt, type a row number, release Alt | Choose a numbered radio row |
 | F3 inside the radio / Y on a controller | Bind the highlighted row or Hotkeys entry. Press a key, or press and release one or more controller buttons. Esc or a tap of controller Y cancels. Delete clears the key; holding controller Y for one second clears the controller binding. Conflicting buttons are refused by name. |
 | Y / N while the dispatch offer is displayed | Accept / decline the offer. The radio also works. |
@@ -91,6 +91,7 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | E at the motor pool | Choose a patrol vehicle |
 | E at Arrow Gas | Stop in the service area as the driver to repair and refuel |
 | Hold End for 1.2 seconds | Request emergency assistance |
+| The game's own prompt / F on foot | The next step beside you, without aiming: cuff someone you froze, escort, seat at a free car door, book at jail, photograph and collect evidence, take or store evidence at your trunk, and use station points. Strangers still need aim. |
 | RMB or LT/L2 | Focus a person for context actions |
 | Space / F / R at the focus prompts | Freeze or Cuff / Request ID / Talk. The game draws these prompts, so follow the key shown. |
 | H | Also starts Talk with a person who can answer, unless you have bound H to something else |

@@ -56,6 +56,28 @@ static void checkHostMenu(bool vodka) {
                 deskSite=at;nearPickup=true;tap('E');require(opened && menu==page_);
                 tap(VK_LEFT);require(!opened);
             }
+            // The native walk-up prompt opens the same pages, without the pickup key.
+            const auto walk=[&](patrol::Site at){
+                patrol::FieldHint h{patrol::Action::StationPoint,{},{},L"Walk-up",1,true};h.key=at;h.walkUp=h.placed=true;
+                patrol::walkUpForTest=h;tick();
+            };
+            deskSite.reset();nearPickup=false;keys[FleetPickup]=0;
+            for(auto [at,page_]:{std::pair{patrol::Armory,Page::Armory},{patrol::Locker,Page::Locker},{patrol::MotorPool,Page::Fleet}}){
+                walk(at);require(opened && menu==page_);
+                walk(patrol::MotorPool);require(opened && menu==page_); // a late press never closes or switches an open radio
+                closeRadio();tick();
+            }
+            walk(patrol::Duty);require(!opened); // already on duty
+            phoneRequested=true;walk(patrol::MotorPool);require(!opened);phoneRequested=false;
+            state=State::Off;walk(patrol::MotorPool);require(!opened);
+            walk(patrol::Duty);require(opened && menu==Page::Radio && signIn==SignIn::Callsigns);
+            closeRadio();tick();
+            // At the workshop bay, on duty in a stopped car, the radio opens on the workshop.
+            state=State::Available;atBay=true;tap('T');require(opened && menu==Page::Radio);closeRadio();tick(); // on foot there
+            patrol::simulatedOnFoot=false;tap('T');require(opened && menu==Page::Workshop);
+            tap('T');require(!opened);tick();
+            atBay=false;tap('T');require(opened && menu==Page::Radio);closeRadio();tick();
+            state=State::Off;atBay=true;tap('T');require(opened && menu==Page::Radio);closeRadio();tick();atBay=false;patrol::simulatedOnFoot=true;
             state=State::Off;deskSite.reset();nearPickup=false;keys[FleetPickup]=oldKey;
         }
         signIn=SignIn::Station;tap('T');require(opened);

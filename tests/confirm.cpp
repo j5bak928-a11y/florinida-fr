@@ -16,6 +16,8 @@ static FieldHint focusForTest;
 static FieldHint mockTalkFocus(){return focusForTest;}
 static FieldHint nativeTalkForTest; // one native Talk row completion, taken like the script's hand-off
 static FieldHint mockTakeNativeTalk(){return std::exchange(nativeTalkForTest,FieldHint{});}
+static FieldHint walkUpForTest; // one walk-up press for a radio page, taken like the script's hand-off
+static FieldHint mockTakeWalkUp(){return std::exchange(walkUpForTest,FieldHint{});}
 // K9 seam: with k9Capture the radio sees k9ForTest and every sendK9 is recorded instead of queued.
 static bool k9Capture=false,k9Accept=true;
 static K9Status k9ForTest;
@@ -87,6 +89,7 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define readyStanceAvailable testReadyStance
 #define talkFocus mockTalkFocus
 #define takeNativeTalk mockTakeNativeTalk
+#define takeWalkUp mockTakeWalkUp
 #define setHandheld captureHandheld
 #define wantMdc captureMdc
 #define mdcInReach testMdcInReach
@@ -103,6 +106,7 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #undef sendK9
 #undef k9Status
 #undef takeNativeTalk
+#undef takeWalkUp
 #undef talkFocus
 #undef canToggleRadar
 #undef issuedDriver

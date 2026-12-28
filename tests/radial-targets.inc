@@ -314,6 +314,7 @@
             stage=hwOther;expect(!wheelPrisoner(player).valid());
         }
         stage=Custody::Cuffed;officer=whOther;expect(!wheelPrisoner(player).valid());officer=player;
+        #include "walk-up.inc"
         // A request pinned to anyone else never moves to this prisoner.
         aimed={};
         auto hwWrong=hwDrag;hwWrong.target=whOther;

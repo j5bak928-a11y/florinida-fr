@@ -88,6 +88,28 @@
     doors.release();doors.release();expect(spDoor[1].clears==2); // script stopped
     spDoors=false;const int before=spCasts;look(1);expect(spCasts==before && spDoor[1].requests==4);spDoors=true;
     configurePoints(nullptr);icons.tick(spMe,true);
+    // Walk-up prompts at the points. The workshop is for cars: none there.
+    {
+        const auto wuHere=[&](const gps::Position& p,bool on){spAt={p.x,p.y,p.z,0};return walkUpTarget(spMe,shift,on);};
+        const auto opens=[](const FieldHint& h,Site site){return h.action==Action::StationPoint && h.key==uint64_t(site) && h.walkUp && h.placed && !h.ped.valid() && !walkUpRequest(h);};
+        const auto wuStage=std::exchange(stage,Custody::None);spFoot=true;
+        agency::selected=agency::hamlet;
+        const auto& own=sites.rows[agency::hamlet];
+        expect(opens(wuHere(own[Duty].p,false),Duty) && opens(wuHere(own[Armory].p,true),Armory) && wuHere(own[Armory].p,false).action==Action::Release);
+        expect(wuHere(own[Workshop].p,true).key!=uint64_t(Workshop));
+        // Key Lento has no duty point of its own: its working points start the shift, then open their pages.
+        agency::selected=agency::keyLento;
+        const auto wuRow=sites.rows[agency::keyLento];
+        sites[MotorPool]={true,{-2767.338f,-6233.175f,3.827f}};sites[Armory]={true,{-2762.336f,-6227.222f,3.827f}};sites[Locker]={true,{-2770.943f,-6237.186f,3.827f}};
+        for(const auto site:{MotorPool,Armory,Locker}){
+            const auto off=wuHere(sites[site].p,false),on=wuHere(sites[site].p,true);
+            expect(opens(off,Duty) && opens(on,site) && std::abs(on.at.x-sites[site].p.x)<.01f && on.at.z>sites[site].p.z);
+        }
+        auto away=sites[MotorPool].p;away.x+=3.f;expect(wuHere(away,true).action==Action::Release);
+        spFoot=false;expect(wuHere(sites[MotorPool].p,true).action==Action::Release);spFoot=true;
+        expect(atWorkshop({sites[Workshop].p.x,sites[Workshop].p.y,sites[Workshop].p.z})==sites[Workshop].set && !atWorkshop(sites[MotorPool].p));
+        sites.rows[agency::keyLento]=wuRow;stage=wuStage;
+    }
     agency::selected=spAgency;
     vh::runtime.call=spCall;vh::runtime.exists=spExists;
     puts("Station points: icons by duty state, floor and distance. Staff doors: only breakable locked ones open, and they are given back.");

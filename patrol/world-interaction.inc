@@ -38,7 +38,22 @@ struct WorldInteraction {
     bool padStale=false,seen=false;
     static bool same(const FieldHint& a,const FieldHint& b) {
         return a.action==b.action && a.ped==b.ped && a.car==b.car && a.generation==b.generation && a.native==b.native &&
-            a.anchorY==b.anchorY && a.anchorZ==b.anchorZ;
+            a.anchorY==b.anchorY && a.anchorZ==b.anchorZ && a.key==b.key && a.walkUp==b.walkUp && a.placed==b.placed &&
+            std::hypot(a.at.x-b.at.x,a.at.y-b.at.y,a.at.z-b.at.z)<.3f; // a parked car's measured spot may wobble
+    }
+    // Walk-up captions, or nullptr for an action that has no walk-up prompt.
+    static const char* walkUpLabel(const FieldHint& h) {
+        switch(h.action) {
+        case Action::Cuff:return "Cuff";
+        case Action::Drag:return "Escort";
+        case Action::Seat:return h.key==0?"Seat in front passenger seat":h.key==1?"Seat in rear left":"Seat in rear right";
+        case Action::Book:return "Book at jail intake";
+        case Action::Photograph:return "Photograph evidence";
+        case Action::CollectEvidence:return "Collect evidence";
+        case Action::TakeBags:return h.key?"Store evidence":"Take evidence bags";
+        case Action::StationPoint:return h.key==Duty?"Go on duty":h.key==Armory?"Armory":h.key==Locker?"Locker":h.key==MotorPool?"Motor pool":nullptr;
+        default:return nullptr;
+        }
     }
     void clear() {
         if(id && vh::invoke<bool>(valid,id)) vh::invoke<void>(remove,id);
@@ -47,27 +62,31 @@ struct WorldInteraction {
     std::optional<FieldHint> poll(FieldHint target,ULONGLONG now,bool (*label)(int,const char*)=promptLabel::set) {
         if(id && (!same(shown,target) || !vh::invoke<bool>(valid,id))) clear();
         const bool tow=target.action==Action::MarkTowVehicle;
-        if(!target.native || (!tow && target.action!=Action::AskID))return {};
+        const char* text=target.walkUp?walkUpLabel(target):tow?"Mark for tow":target.action==Action::AskID?talkLabel:nullptr;
+        if(!target.native || !text)return {};
         // The field snapshot can outlive the actor between script frames.
         // Never create, poll completion or re-grant on a vanished anchor.
         const Entity anchor=tow?target.car:target.ped;
-        if(!exists(anchor)){clear();return {};}
+        if(!target.placed && !exists(anchor)){clear();return {};}
         if(!id) {
             if(now<retryAt)return {};
             retryAt=now+300;
             // The definition is the game's single-press standalone interaction.
-            id=vh::invoke<int>(create,0x86466347u,Vector3{},anchor,Vector3{0,target.anchorY,tow?target.anchorZ:.35f,0},TRUE,FALSE,0,FALSE);
+            // At a place it takes the world position, no entity, no offset and no offset flag.
+            id=target.placed?vh::invoke<int>(create,0x86466347u,target.at,Entity{},Vector3{},FALSE,FALSE,0,FALSE):
+                vh::invoke<int>(create,0x86466347u,Vector3{},anchor,Vector3{0,target.anchorY,tow?target.anchorZ:.35f,0},TRUE,FALSE,0,FALSE);
             if(!id){
                 if(tow)fleetSample("Tow / native registration declined");
                 retryAt=now+1000;return {};
             }
-            if(!label(id,tow?"Mark for tow":talkLabel)) {
+            if(!label(id,text)) {
                 if(tow)fleetSample("Tow / native label unavailable");
                 vh::invoke<void>(remove,id); id=0; retryAt=now+5000;return {};
             }
             vh::invoke<void>(grant,id);
             shown=target;nextGrant=now+500;heldBefore=fDown();pad.update(true);
             if(tow)fleetSample("Tow / native interaction granted");
+            else if(target.walkUp)fleetSample((std::string("Walk-up / shown / ")+text).c_str());
             return {};
         }
         const bool down=vh::invoke<bool>(completed,id);

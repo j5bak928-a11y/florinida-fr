@@ -71,6 +71,13 @@ static PadRow* padRowFor(const RowBinding& row){
 }
 static UINT boundChord(const RowBinding& row){const auto* p=padRowFor(row);return p?p->chord:0;}
 static bool menuNav(int c){return c==Up || c==Down || c==Select || c==Back;}
+// Plain A selects and plain B goes back in the open radio, beside the configured buttons.
+// A control the player moved onto the same button keeps it. The phone uses B only while closed.
+static bool menuButton(UINT button){
+    if(button!=XINPUT_GAMEPAD_A && button!=XINPUT_GAMEPAD_B) return false;
+    for(int i=0;i<Count;++i) if(chords[i]==button && i!=Phone && i!=PhoneBack) return false;
+    return true;
+}
 // Pressing the larger of two nested chords would fire both, so equal or nested masks conflict.
 static bool chordsOverlap(UINT a,UINT b){return a && b && ((a&b)==a || (a&b)==b);}
 // Why a chord can't go to control self (-1 for a radio row) or the edited row; empty when free.
@@ -372,6 +379,6 @@ static bool padInput(const menuInput::PadSample& sample,ULONGLONG now,bool focus
     // Another trainer menu owns the pad while it is open.
     if(!ownsHold && page && InterlockedCompareExchange(&page->open,0,0)) return false;
     for(const auto& p:padRows)
-        if((buttons&p.chord)==p.chord && (before&p.chord)!=p.chord){queueRowShortcut(p.row);break;}
+        if((buttons&p.chord)==p.chord && (before&p.chord)!=p.chord && !(opened && menuButton(p.chord))){queueRowShortcut(p.row);break;}
     return false;
 }

@@ -95,6 +95,9 @@ bool nativeTowEnabled=false;
 bool talkKeyAllowed=false; // radio: physical H would talk now
 FieldHint nativeTalk{};    // last native Talk completion, for takeNativeTalk
 ULONGLONG nativeTalkAt=0;
+bool dutyPromptAllowed=false; // off duty: the radio is closed and "Go on duty" may show
+FieldHint walkUpPress{};      // last walk-up press for a radio page, for takeWalkUp
+ULONGLONG walkUpPressAt=0;
 FieldHint grantedTow{};
 bool fieldHintTalkable=false; // gate: the current RequestEMS hint's person can talk (H).
 std::wstring message;
@@ -2705,6 +2708,7 @@ std::wstring askID(Ped me,Ped pinned,unsigned generation,bool fromWorld=false) {
 #include "patrol/ticket.inc"
 #include "patrol/evidence.inc"
 #include "patrol/radial.inc"
+#include "patrol/walk-up.inc"
 void backupTransmission(unsigned generation,unsigned number,bool unavailable){
     std::lock_guard<std::mutex> lock(gate);
     if(!desired.duty || generation!=shift)return;
@@ -3481,6 +3485,7 @@ void run() {
     ShopDoors shopDoors;
     RoadsideSurvey roadside;
     WorldInteraction interaction; FocusActions focusActions;
+    FieldHint walkUp{};
     AutoRestore autoRestore;
     unsigned lastShift=0;
     ULONGLONG refresh=0,nextAim=0,nextPriority=0;
@@ -3546,6 +3551,8 @@ void run() {
             if(sampledFocus || GetTickCount64()>=nextAim){
                 nextAim=GetTickCount64()+60;
                 refreshChoices(me,sampledFocus,generation,now.duty);
+                walkUp={};
+                if(!shiftChanged)try{walkUp=walkUpTarget(me,generation,now.duty);}catch(const vh::Missing&){}
             }
             FieldHint worldTarget{};
             TargetPrompt choices{};
@@ -3556,7 +3563,13 @@ void run() {
                     if(idShift==shift)choices={aimOptions,highlighted,highlightedCar};
                 }
                 if(worldTarget.action==Action::MarkTowVehicle && nativeTowEnabled)worldTarget.native=true;
+                // The next step beside the officer replaces the rows shown without aim. Both use the same buttons.
+                if(!busy && generation==shift && walkUp.generation==shift && walkUpWins(walkUp,worldTarget) &&
+                   (desired.duty?fieldInteractionsAllowed:dutyPromptAllowed && walkUp.key==Duty)){
+                    worldTarget=walkUp;choices={};
+                }
             }
+            if(worldTarget.walkUp)focusActions.clear(); // no row kept through a blink beside it
             // 0.7.0 Test 7 (00:40:40, 00:40:55): B45525E9 registered and the stack gained Talk on R (no H;
             // Test 6's two-row stack had none). The row stays for the person H would talk to now (talkFocus
             // is this same hint), with or without Freeze; focus-actions puts it only beside that person's
@@ -3579,7 +3592,13 @@ void run() {
             {
                 std::lock_guard<std::mutex> lock(gate);
                 grantedTow=interaction.shown.action==Action::MarkTowVehicle?interaction.shown:FieldHint{};
-                if(pressed && fieldInteractionsAllowed && !busy && desired.duty && pressed->generation==shift){
+                if(pressed && pressed->walkUp){
+                    if(!busy && pressed->generation==shift && (desired.duty?fieldInteractionsAllowed:dutyPromptAllowed)){
+                        sampleLocked((std::string("Walk-up / pressed / ")+WorldInteraction::walkUpLabel(*pressed)).c_str());
+                        if(const auto request=walkUpRequest(*pressed))enqueueLocked(*request);
+                        else{walkUpPress=*pressed;walkUpPressAt=tick;}
+                    }
+                }else if(pressed && fieldInteractionsAllowed && !busy && desired.duty && pressed->generation==shift){
                     const auto action=pressed->action;
                     if(action==Action::Talk){
                         // The radio opens the same dialogue as physical H, once, after its own live check.
@@ -4100,16 +4119,23 @@ FieldHint fieldHint(){
     }
     return currentFieldHint.native?FieldHint{}:currentFieldHint;
 }
-void allowFieldInteractions(bool allowed,bool nativeTow,bool talkKey) {
+void allowFieldInteractions(bool allowed,bool nativeTow,bool talkKey,bool dutyPrompt) {
     std::lock_guard<std::mutex> lock(gate);
     fieldInteractionsAllowed=allowed;
     nativeTowEnabled=allowed && nativeTow;
     talkKeyAllowed=allowed && talkKey;
+    dutyPromptAllowed=dutyPrompt;
 }
 FieldHint takeNativeTalk(){
     std::lock_guard<std::mutex> lock(gate);
     const auto taken=std::exchange(nativeTalk,FieldHint{});
     if(!taken.ped.valid() || GetTickCount64()>nativeTalkAt+1000 || taken.generation!=shift)return {};
+    return taken;
+}
+FieldHint takeWalkUp(){
+    std::lock_guard<std::mutex> lock(gate);
+    const auto taken=std::exchange(walkUpPress,FieldHint{});
+    if(!taken.walkUp || GetTickCount64()>walkUpPressAt+1000 || taken.generation!=shift)return {};
     return taken;
 }
 void setHandheld(unsigned wanted){handheldWanted.store(wanted<=GearVisual::Tablet?wanted:0u);}
@@ -4192,6 +4218,7 @@ bool gasServiceAvailable(){std::lock_guard<std::mutex> lock(gate);return desired
 // Station travel: the duty point of an outdoor station, else the motor pool.
 Location stationArrival() { return sites[ownStation() && !agency::current().desk?Duty:MotorPool]; }
 bool ownPoints() { return ownStation()!=nullptr; }
+bool atWorkshop(gps::Position p) { return workshopRange({p.x,p.y,p.z,0})<=4.f; }
 std::optional<Site> deskPoint(gps::Position p,bool duty) {
     if(!ownPoints())return {};
     std::optional<Site> best;

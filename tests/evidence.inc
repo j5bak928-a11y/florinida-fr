@@ -99,12 +99,20 @@
     auto events=found();
     expect(text.find(L"The driver agrees.")==0 && text.find(L"Cabin: ")!=text.npos && events.size()==2 && events[0].lawful && !events[0].collected && !evDoors);
     expect(ev.searchCar(evMe,evCar).find(L"Cabin: ")!=std::wstring::npos && found().empty()); // the same answer, no new items
+    // Walk-up: the same next step, at the item or the trunk. Collecting without bags waits behind any other prompt.
+    const auto wuEvidence=[&]{std::swap(ev,evidenceDesk);const auto h=walkUpTarget(evMe,shift,true);
+        const bool waits=!walkUpWins(h,FieldHint{Action::AskID,evDriver,{},L"Ask this person for ID",shift});std::swap(ev,evidenceDesk);return std::pair{h,waits};};
+    {const auto [h,waits]=wuEvidence();expect(h.action==Action::Photograph && h.placed && !waits && walkUpRequest(h) && walkUpRequest(h)->action==Action::Photograph && !walkUpRequest(h)->aimed);}
+    // Only at the item itself: a photo from 6 m must not take the prompt from a person beside the officer.
+    evAt={-4.f,.3f,0,0};expect(ev.job(evMe)==Action::Photograph && wuEvidence().first.action==Action::Release);evAt={-1.2f,.3f,0,0};
     // Bags come from the patrol car's own trunk.
     expect(ev.job(evMe)==Action::Photograph && ev.collect(evMe,evNow).find(L"Get evidence bags")==0 && ev.open.size()==2);
     ev.photograph(evMe,evNow);events=found();
     expect(events.size()==2 && events[0].photo && !events[0].collected && ev.job(evMe)==Action::CollectEvidence);
+    {const auto [h,waits]=wuEvidence();expect(h.action==Action::CollectEvidence && h.placed && waits);}
     expect(ev.takeBags(evMe,evNow).find(L"Stand at the trunk")==0 && !ev.bags);
     evAt={0,-43.f,0,0};
+    {const auto [h,waits]=wuEvidence();expect(h.action==Action::TakeBags && h.placed && !h.key && !waits && h.at.y<-41.f && h.at.y>-43.f);}
     expect(ev.job(evMe)==Action::TakeBags && ev.takeBags(evMe,evNow).find(L"10 evidence bags")==0 && evDoors==1);
     evNow+=5000;tick();expect(evShut==1 && !ev.trunkCar.valid()); // shuts by itself
     expect(ev.collect(evMe,evNow)==L"No evidence within reach." && ev.bags==EvidenceDesk::fullBags);

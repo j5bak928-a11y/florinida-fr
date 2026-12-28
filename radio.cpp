@@ -511,6 +511,7 @@ static HWND panel;
 static bool opened,logFailed,wasFocused,phoneRequested;
 static bool nearPickup,nearGas;
 static std::optional<patrol::Site> deskSite; // the station point the player stands at, for departments that use them
+static bool atBay=false; // stopped in the workshop bay
 // Off duty only the duty point works. On duty the others do.
 static bool deskReady() { return deskSite && (state==State::Off)==(*deskSite==patrol::Duty); }
 static std::wstring pickupHint,freezeKey,cuffKey;
@@ -941,6 +942,15 @@ static void toggle(Page target) {
     noticeUntil=0;
     offerSideUntil=0;
 
+}
+// The page of a station point: its pickup key and its walk-up prompt.
+static void openStationPoint(patrol::Site at) {
+    selected=0;
+    // Outside, armory and locker are one spot: show all station services there.
+    const bool shared=(at==patrol::Armory || at==patrol::Locker) && patrol::ownPoints() && !agency::current().desk;
+    toggle(shared?Page::StationServices:at==patrol::Armory?Page::Armory:at==patrol::Locker?Page::Locker:
+        at==patrol::MotorPool?Page::Fleet:at==patrol::Workshop?Page::Workshop:Page::Radio);
+    if(opened && at==patrol::Duty)signIn=SignIn::Callsigns;
 }
 static void changePage(Page next);
 static void leaveConversation() {
@@ -1671,7 +1681,9 @@ static void tick() {
         deskSite=inWorld?patrol::deskPoint(p,state!=State::Off):std::nullopt;
         // The workshop bay is a place cars drive through: offer it only once stopped.
         static gps::Position last{};
-        if(deskSite==patrol::Workshop && std::abs(p.x-last.x)+std::abs(p.y-last.y)>.2f)deskSite.reset();
+        const bool moved=std::abs(p.x-last.x)+std::abs(p.y-last.y)>.2f;
+        if(deskSite==patrol::Workshop && moved)deskSite.reset();
+        atBay=inWorld && !moved && patrol::atWorkshop(p);
         last=p;
         bool nearby=patrol::ownPoints()?deskReady():inWorld && patrol::atMotorPool(p);
         checkIncoming(GetTickCount64(),inWorld);
@@ -1764,6 +1776,7 @@ static void tick() {
         if(talkPress.ped.valid())record("Dialogue / native Talk ignored / H already pressed");
         else {talkPress=native;talkSource="Dialogue / native Talk row / focus target";}
     }
+    const auto walkPress=patrol::takeWalkUp(); // drained every tick: a press meets the radio as it is now
     const auto talkNow=talkPress.ped.valid()?patrol::talkFocus():patrol::FieldHint{};
     static int lastHint=0;
     int hint=0;
@@ -1786,7 +1799,10 @@ static void tick() {
     bool targetFreeze=primary.label && ((padEdge & XINPUT_GAMEPAD_DPAD_LEFT) || edge(Freeze));
     bool targetCuff=secondary.label && ((padEdge & XINPUT_GAMEPAD_DPAD_RIGHT) || edge(Cuff));
     const bool rowWithdrawn=opened && menu==Page::Traffic && refreshNewSpot();
-    bool confirm=edge(Select) && !rowWithdrawn;
+    // Pressed alone and fresh, so LB + A stays its own shortcut and a held button acts once.
+    const auto menuPress=[&](UINT button){return opened && pad==button && (padEdge&button) && menuButton(button);};
+    const bool padBack=menuPress(XINPUT_GAMEPAD_B);
+    bool confirm=(edge(Select) || menuPress(XINPUT_GAMEPAD_A)) && !rowWithdrawn;
     // Y on the withdrawn row is dropped like Select, or it would start binding the row that took its place.
     const bool padBusy=padInput(padNow,inputNow,wasFocused && !wheelBusy && !rowWithdrawn);
     const UINT replyKey=std::exchange(dispatchReply,0u);
@@ -1803,7 +1819,17 @@ static void tick() {
             talkPress.generation==talkNow.generation) {
         openConversation(talkPress.ped,talkSource);
     }
-    else if(edge(Toggle) || edge(ToolsToggle)) toggle(edge(Toggle)?(patrol::trafficStopActive()?Page::Traffic:Page::Radio):Page::Tools);
+    else if(!opened && !phoneRequested && walkPress.action==patrol::Action::StationPoint &&
+            (state==State::Off)==(walkPress.key==patrol::Duty)) {
+        openStationPoint(patrol::Site(walkPress.key));
+        if(opened)padDrain=true; // the button that answered the prompt must not choose a row
+    }
+    else if(!opened && !phoneRequested && state!=State::Off && walkPress.action==patrol::Action::Book) {
+        terminal::beginBooking(patrol::Action::Book,walkPress.ped);
+        if(opened)padDrain=true;
+    }
+    else if(edge(Toggle) || edge(ToolsToggle)) toggle(edge(Toggle)?(patrol::trafficStopActive()?Page::Traffic:
+        !opened && atBay && state!=State::Off && !patrol::playerOnFoot()?Page::Workshop:Page::Radio):Page::Tools);
     else if(!opened && patrolShortcutsEnabled() && patrol::canToggleRadar() && edge(QuickRadar))patrol::send(patrol::Action::ToggleRadar);
     else if(!opened && patrolShortcutsEnabled() && patrol::canToggleRadar() && edge(QuickLock))patrol::send(patrol::Action::LockRadar);
     else if(!opened && lastField.label && edge(lastField.action==patrol::Action::MarkTowVehicle?MarkTowKey:FieldAction)) {
@@ -1841,13 +1867,7 @@ static void tick() {
     else if(edge(FleetPickup) && pickupAvailable() && (state!=State::Off || deskReady())) {
         if(nearGas)patrol::send(patrol::Action::GasService);
         else if(patrol::ownPoints()) {
-            if(deskReady()) {
-                const auto at=*deskSite;
-                selected=0;
-                // Outside, armory and locker are one spot: show all station services there.
-                toggle((at==patrol::Armory || at==patrol::Locker) && !agency::current().desk?Page::StationServices:at==patrol::Armory?Page::Armory:at==patrol::Locker?Page::Locker:at==patrol::MotorPool?Page::Fleet:at==patrol::Workshop?Page::Workshop:Page::Radio);
-                if(opened && at==patrol::Duty)signIn=SignIn::Callsigns;
-            }
+            if(deskReady()) openStationPoint(*deskSite);
         }
         else {selected=0;toggle(Page::Fleet);}
     }
@@ -1863,7 +1883,7 @@ static void tick() {
         auto count=choices(state).size();
         if(selected>=count) selected=0;
         if(edge(Up) || edge(Down)) positionNote.clear();
-        if (edge(Back)) {
+        if (edge(Back) || padBack) {
             if(menu==Page::Radio && state==State::Off && signIn!=SignIn::Groups) {
                 signIn=SignIn(int(signIn)-1);
                 changePage(Page::Radio);
@@ -1919,7 +1939,8 @@ static void tick() {
     patrol::wantMdc(opened && menu==Page::MDT && !phoneRequested && state!=State::Off);
     patrol::allowFieldInteractions(!opened && !ownsHold && !phoneRequested && state!=State::Off &&
         (!page || InterlockedCompareExchange(&page->open,0,0)==0),keys[MarkTowKey]=='F',
-        !rowBindings['H'] && std::find(std::begin(keys),std::end(keys),UINT('H'))==std::end(keys));
+        !rowBindings['H'] && std::find(std::begin(keys),std::end(keys),UINT('H'))==std::end(keys),
+        !opened && !ownsHold && !phoneRequested && state==State::Off && (!page || InterlockedCompareExchange(&page->open,0,0)==0));
     drawHud(game);
     held=pressed;
     wasFocused=true;
