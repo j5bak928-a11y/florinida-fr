@@ -734,14 +734,15 @@ static void exerciseCalls() {
         puts("Service replies for backup, air, EMS, fire, prisoner transport and roadblock on all three callsigns, with no reply off duty, unassigned or for other actions.");
     }
     {
-        // 0.7.0 Test #1: the spike roadblock is back as the last assistance row,
-        // after every earlier row in its original order, and routes Action::Roadblock.
+        // 0.7.0 Test #1: the spike roadblock is back after every earlier row in its
+        // original order, and routes Action::Roadblock. The partner's rows follow it.
         unit=&patrolAudio::callsigns[0];
         menu=Page::Requests;
         const auto& assistRows=choices(state);
         const wchar_t* assistLabels[]{L"Patrol backup",L"Airship",L"EMS",L"Fire department",L"Mark vehicle for tow",
             L"Tow truck (hook)",L"Load onto flatbed",L"Coroner",L"Radio traffic",L"Dismiss responding units",L"Cancel recovery",
-            L"Motorcycle backup",L"Roadblock with spikes"};
+            L"Motorcycle backup",L"Roadblock with spikes",L"Ride with partner",L"Partner: follow me",L"Partner: wait here",
+            L"Partner: watch prisoner",L"Send partner home"};
         require(assistRows.size()==std::size(assistLabels));
         for(size_t rbIndex=0;rbIndex<std::size(assistLabels);++rbIndex)
             require(std::wstring_view(assistRows[rbIndex].label)==assistLabels[rbIndex]);

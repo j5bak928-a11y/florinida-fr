@@ -1224,16 +1224,16 @@ struct Responders {
         return down && vh::runtime.exists(revive);
     }
     static bool patientAllowed(Ped p,Ped me) {
-        if(!exists(p) || !IS_ENTITY_A_PED(p) || serviceCrew(p) || p==pickupPassenger) return false;
+        if(!exists(p) || !IS_ENTITY_A_PED(p) || (serviceCrew(p) && !partnerHurt(p)) || p==pickupPassenger) return false;
         if(p==me) return true;
         if(p==storyPed || IS_PED_A_PLAYER(p)) return false;
         if(!IS_ENTITY_A_MISSION_ENTITY(p)) return true;
-        return p==medicalScene.patient || isIncidentCivilian(p) || heldForEms(p) || isIncidentPed(p) || underOrder(p) || heldAtStop(p) || p==trafficStop.driver || p==trafficStop.contact;
+        return dutyPartner(p) || p==medicalScene.patient || isIncidentCivilian(p) || heldForEms(p) || isIncidentPed(p) || underOrder(p) || heldAtStop(p) || p==trafficStop.driver || p==trafficStop.contact;
     }
     // Our own scene victims stay mission entities until the scene clears.
     // Any other mission actor belongs to another script and is never reset.
     static bool resettablePatient(Ped p){
-        return !IS_ENTITY_A_MISSION_ENTITY(p) || (!hasCustodyRestraint(p) && (fledScenePatient(p) || heldAtStop(p) ||
+        return !IS_ENTITY_A_MISSION_ENTITY(p) || dutyPartner(p) || (!hasCustodyRestraint(p) && (fledScenePatient(p) || heldAtStop(p) ||
             (p!=suspect && (isIncidentCivilian(p) || heldForEms(p) || isIncidentPed(p) || p==medicalScene.patient))));
     }
     // A failed tackle or arrest keeps our own scene actor as an uncuffed retry target
@@ -1516,23 +1516,25 @@ struct Responders {
     }
     // The next order for the backup officer the player stands beside. Action::Release: nothing they could do now.
     struct NextOrder { Action action=Action::Release;Ped crew{}; };
+    // Cuff or search, whichever the player's subject still needs from any officer of theirs.
+    static Action nextFor(Ped me){
+        const bool mine=officer==me && subjectOnGround(suspect) && closeTo(me,suspect,40.f);
+        if(stage==Custody::Stopped)return mine?Action::PartnerCuff:Action::Release;
+        if(stage==Custody::Cuffed && mine)return personSearched(suspect)?Action::Release:Action::PartnerSearch;
+        if(stage==Custody::None && canSelectFrozen(me))for(const auto& next:otherStops)
+            if(next.owner==me && subjectOnGround(next.person) && closeTo(me,next.person,40.f))return Action::PartnerCuff;
+        return Action::Release;
+    }
     NextOrder nextOrder(Ped me){
         const auto* u=partner(me);
         if(!u || u->order || !closeTo(me,u->crew,2.5f))return {};
-        const auto give=[&](Action action){return NextOrder{action,u->crew};};
-        const bool mine=officer==me && subjectOnGround(suspect) && closeTo(me,suspect,40.f);
-        if(stage==Custody::Stopped)return mine?give(Action::PartnerCuff):NextOrder{};
-        if(stage==Custody::Cuffed && mine){
-            if(!personSearched(suspect))return give(Action::PartnerSearch);
-            return transportUnit.car.valid() || driveProblem(*u,me)?NextOrder{}:give(Action::PartnerTransport);
-        }
-        if(stage==Custody::None && canSelectFrozen(me))for(const auto& next:otherStops)
-            if(next.owner==me && subjectOnGround(next.person) && closeTo(me,next.person,40.f))return give(Action::PartnerCuff);
-        return {};
+        const auto next=nextFor(me);
+        if(next!=Action::Release)return {next,u->crew};
+        const bool drive=stage==Custody::Cuffed && officer==me && subjectOnGround(suspect) && !transportUnit.car.valid() && !driveProblem(*u,me);
+        return drive?NextOrder{Action::PartnerTransport,u->crew}:NextOrder{};
     }
-    std::wstring orderPartner(Ped me,unsigned generation,Action action){
-        auto* u=partner(me);
-        if(!u)return noPartner();
+    // Whom an officer's order is about, chosen into suspect; the reason when there is nobody.
+    static const wchar_t* orderProblem(Ped me,unsigned generation,Action action){
         if(stage!=Custody::Stopped && !otherStops.empty() && canSelectFrozen(me) && (action==Action::PartnerCuff || stage==Custody::None)){
             // The current prisoner is done: the frozen person nearest the player is next.
             FrozenSubject* next=nullptr;float nearest=40.f;
@@ -1545,6 +1547,13 @@ struct Responders {
         if(!sameShift(generation) || !exists(suspect) || officer!=me ||
            !(stage==Custody::Stopped || (!cuff && stage==Custody::Cuffed)))return L"Order someone to freeze first.";
         if(!subjectOnGround(suspect) || !closeTo(me,suspect,40.f))return L"The subject is out of the officer's reach.";
+        return nullptr;
+    }
+    std::wstring orderPartner(Ped me,unsigned generation,Action action){
+        auto* u=partner(me);
+        if(!u)return noPartner();
+        const bool cuff=action==Action::PartnerCuff;
+        if(const auto* why=orderProblem(me,generation,action))return why;
         u->order=action;u->orderPerson=suspect;u->orderUntil=GetTickCount64()+45000;u->orderReached=0;
         u->approachTarget={};u->nextTask=0;
         return cuff?L"Officer moving in to cuff the subject.":L"Officer moving in to search the subject.";
@@ -1561,6 +1570,25 @@ struct Responders {
         *u={};
         return reply;
     }
+    enum class OrderState { Go,Confirming,Done,Changed };
+    static OrderState orderState(Ped p,Ped me,bool cuff){
+        if(p!=suspect || officer!=me || !exists(p) || IS_ENTITY_DEAD(p))return OrderState::Changed;
+        if(cuff && stage==Custody::Arresting)return OrderState::Confirming; // the monitor confirms the cuffs
+        if(cuff && hasCustodyRestraint(p))return OrderState::Done;
+        return stage!=Custody::Stopped && (cuff || stage!=Custody::Cuffed)?OrderState::Changed:OrderState::Go;
+    }
+    // As the monitor's direct cuffs: the hold stays with the player, who may stand anywhere.
+    static bool crewCuffs(Ped me,Ped p){
+        if(!subjectOnGround(p) || detained(p) || grappled(p) || arrestActive(me,p))return false;
+        if(freezeOwnsTasks)Surrender::retain(p,false);
+        custodyClips.release();resistance.clear();
+        passengerEvents(p,true);freezeOwnsTasks=true;
+        stage=Custody::Arresting;cuffApplied=partnerCuffs=true;arrestObserved=false;retryArrestAt=lowerHandsUntil=settleUntil=0;
+        cuffAfter=GetTickCount64();deadline=cuffAfter+9000;
+        vh::invoke<void>(0x69182E8B867EFC85ull,p);
+        fleetSample("Custody / officer cuffs applied");
+        return true;
+    }
     // One step of the player's order. True while it holds the officer's next task.
     bool carryOut(Unit& u,Ped me,ULONGLONG now){
         if(!u.order)return false;
@@ -1571,10 +1599,12 @@ struct Responders {
             if(!said.empty())reportUnit(std::move(said));
             return false;
         };
-        if(p!=suspect || officer!=me || !exists(p) || IS_ENTITY_DEAD(p))return end(L"Officer's order cancelled. The subject changed.");
-        if(cuff && stage==Custody::Arresting){u.nextTask=now+500;return true;} // the monitor confirms the cuffs
-        if(cuff && hasCustodyRestraint(p))return end({});
-        if(stage!=Custody::Stopped && (cuff || stage!=Custody::Cuffed))return end(L"Officer's order cancelled. The subject changed.");
+        switch(orderState(p,me,cuff)){
+            case OrderState::Changed:return end(L"Officer's order cancelled. The subject changed.");
+            case OrderState::Confirming:u.nextTask=now+500;return true;
+            case OrderState::Done:return end({});
+            default:break;
+        }
         if(now>=u.orderUntil)return end(L"Officer could not reach the subject.");
         u.expires=(std::max)(u.expires,now+120000);
         const auto officerAt=position(u.crew),subjectAt=position(p);
@@ -1591,15 +1621,7 @@ struct Responders {
         }
         if(now<u.orderReached+1200){u.nextTask=now+300;return true;}
         if(!cuff)return end(L"Officer's search found: "+searchPerson(p));
-        if(!subjectOnGround(p) || detained(p) || grappled(p) || arrestActive(me,p))return end(L"Officer's order cancelled. The subject changed.");
-        // As the monitor's direct cuffs: the hold stays with the player, who may stand anywhere.
-        if(freezeOwnsTasks)Surrender::retain(p,false);
-        custodyClips.release();resistance.clear();
-        passengerEvents(p,true);freezeOwnsTasks=true;
-        stage=Custody::Arresting;cuffApplied=partnerCuffs=true;arrestObserved=false;retryArrestAt=lowerHandsUntil=settleUntil=0;
-        cuffAfter=GetTickCount64();deadline=cuffAfter+9000;
-        vh::invoke<void>(0x69182E8B867EFC85ull,p);
-        fleetSample("Custody / backup officer cuffs applied");
+        if(!crewCuffs(me,p))return end(L"Officer's order cancelled. The subject changed.");
         u.nextTask=now+500;return true;
     }
     void work(Unit& u,Action action,Ped me) {
@@ -1930,7 +1952,7 @@ struct Responders {
                 // Escalate once, then wait for pose proof.
                 u.recoveryCheck=0;u.recoveryReset=true;u.lastAid=GetTickCount64();
                 vh::invoke<void>(Escort::clearNow,patient,FALSE,FALSE);
-                if(!inCustody && (fledPatient || isIncidentPed(patient))){
+                if(!inCustody && (fledPatient || isIncidentPed(patient) || dutyPartner(patient))){
                     fleetSample("EMS / scene patient reset once / awaiting upright pose");return;
                 }
                 if(inCustody){

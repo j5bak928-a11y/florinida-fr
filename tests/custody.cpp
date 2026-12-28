@@ -3629,6 +3629,7 @@ evidenceDesk.clear();
 #include "radial-targets.inc"
 #include "k9.inc"
 #include "k9-ops.inc"
+#include "partner.inc"
 #include "escort-grip.inc"
 #include "mdc-screen.inc"
 #include "station-points.inc"

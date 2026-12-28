@@ -197,7 +197,9 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
         action(L"EMS",A::RequestEMS),action(L"Fire department",A::RequestFire),
         action(L"Mark vehicle for tow",A::MarkTowVehicle),action(L"Tow truck (hook)",A::Tow),action(L"Load onto flatbed",A::Flatbed),action(L"Coroner",A::Coroner),
         link(L"Radio traffic",Page::Transmissions),action(L"Dismiss responding units",A::DismissResponders),
-        action(L"Cancel recovery",A::CancelRecovery),action(L"Motorcycle backup",A::RequestGround,patrol::MotorcycleBackup),action(L"Roadblock with spikes",A::Roadblock)};
+        action(L"Cancel recovery",A::CancelRecovery),action(L"Motorcycle backup",A::RequestGround,patrol::MotorcycleBackup),action(L"Roadblock with spikes",A::Roadblock),
+        action(L"Ride with partner",A::PartnerJoin),action(L"Partner: follow me",A::PartnerFollow),action(L"Partner: wait here",A::PartnerWait),
+        action(L"Partner: watch prisoner",A::PartnerWatch),action(L"Send partner home",A::PartnerLeave)};
     if(menu==Page::Requests) return assistance;
     static const Choice stopLink=link(L"Traffic stop",Page::Traffic);
     static const auto askID=action(L"Ask for ID",A::AskID);

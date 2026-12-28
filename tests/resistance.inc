@@ -238,6 +238,21 @@ puts("Breakout v2/v3/v4 as officer ATT, subject VIC; free motion once seen, esca
         aimed=oldAim;officerCar=oldRide;keepControl=KeepControl{};
         puts("Keep control: held in time by key or button the arrest goes on; too late, too far or let go the suspect breaks free.");
     }
+    // The player's partner stands by them: no roll either. Further off, or only following, they may still fight.
+    {
+        const auto mate=std::exchange(partnerUnit.ped,civilian);const auto body=partnerUnit.model;const auto doing=partnerUnit.mode;
+        const auto standBy=partnerUnit.watched;const auto known=vh::invoke<uint64_t>(modelOf,civilian);
+        partnerUnit.model=known;partnerUnit.watched=civilian;partnerUnit.mode=PartnerUnit::Mode::Watch;
+        expect(partnerCovers(civilian));
+        const auto rolls=resistance.rolls;
+        cuffAt(0);
+        expect(resistance.rolls==rolls && resistance.forced && !resistance.variant);
+        resistance.forced.reset();release();cuffs=false;
+        partnerUnit.mode=PartnerUnit::Mode::Follow;cuffAt(0);
+        expect(resistance.rolls==rolls+1 && resistance.variant==2);
+        custodyClips.release();resistance.clear();release();cuffs=false;reset();
+        partnerUnit.ped=mate;partnerUnit.model=body;partnerUnit.mode=doing;partnerUnit.watched=standBy;
+    }
     // Injured: no roll at all.
     {
         busyTask=7;simulatedTaskStatus=1;

@@ -579,6 +579,22 @@ static void exerciseResponders() {
         ragdollActive=false;prone=false;assessShot();secondLook(shot);assessShot();expect(shot.aided);
         suspect=civilian;expect(!Responders::resettablePatient(civilian));suspect={};
         incidentPeds[0]=oldScenePatient;
+        {
+            // The player's partner is ours too: treated once they are hurt, reset the same way, never sent wandering.
+            const auto mate=std::exchange(partnerHandle,civilian);const bool hurt=std::exchange(partnerUnit.hurt,true);
+            const auto wandersBefore=wanderOrders;
+            expect(Responders::patientAllowed(civilian,player) && Responders::resettablePatient(civilian));
+            Responders::Unit fallen;fallen.focus=civilian;fallen.crew=unitDriver;fallen.scene=position(civilian);
+            patientHealth=10;prone=true;ragdollActive=true;
+            auto assessFallen=[&]{service.work(fallen,Action::RequestEMS,player);};
+            assessFallen();assessFallen();expect(patientHealth==150 && !fallen.aided);
+            fallen.nextRevive=1;assessFallen();expect(fallen.ragdollSince);
+            fallen.ragdollSince=GetTickCount64()-7000;assessFallen();expect(fallen.recoveryReset && !fallen.aided);
+            ragdollActive=false;prone=false;assessFallen();secondLook(fallen);assessFallen();
+            expect(fallen.aided && wanderOrders==wandersBefore);
+            partnerUnit.hurt=false;expect(!Responders::patientAllowed(civilian,player));
+            partnerHandle=mate;partnerUnit.hurt=hurt;
+        }
         mission=false;expect(Responders::resettablePatient(civilian));mission=true;
         incidentCivilians={civilian,Ped{}};
         suspect=civilian;expect(!Responders::resettablePatient(civilian));suspect={};

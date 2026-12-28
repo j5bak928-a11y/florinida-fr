@@ -104,18 +104,18 @@ static void motion() {
 static uint32_t actionIcon(patrol::Action action) {
     using A=patrol::Action;
     switch(action) {
-        case A::Freeze: case A::ToggleFreeze: case A::K9Contain: return FlorinidaIconFreeze;
+        case A::Freeze: case A::ToggleFreeze: case A::K9Contain: case A::PartnerWait: return FlorinidaIconFreeze;
         case A::Cuff: case A::ToggleCuff: case A::PartnerCuff: return FlorinidaIconCuffs;
-        case A::Drag: return FlorinidaIconEscort;
+        case A::Drag: case A::PartnerFollow: return FlorinidaIconEscort;
         case A::Seat: return FlorinidaIconSeat;
         case A::Release: case A::Unseat: case A::DriverOut: case A::PassengersOut: return FlorinidaIconPersonOut;
         case A::Book: case A::LockRadar: return FlorinidaIconLock;
-        case A::Spawn: case A::Livery: case A::NextLivery: case A::Paint: case A::Pickup: case A::PartnerTransport:
+        case A::Spawn: case A::Livery: case A::NextLivery: case A::Paint: case A::Pickup: case A::PartnerTransport: case A::PartnerJoin:
         case A::RequestGround: case A::K9Enter: case A::K9Exit: return FlorinidaIconPatrolCar;
         case A::Issue: return FlorinidaMenuPistol;
         case A::Wear: return FlorinidaMenuShirt;
         case A::LightBar: case A::FlashPattern: case A::CyclePattern: return FlorinidaMenuLight;
-        case A::Search: case A::SearchOccupants: case A::PartnerSearch: return FlorinidaIconSearchPerson;
+        case A::Search: case A::SearchOccupants: case A::PartnerSearch: case A::PartnerWatch: return FlorinidaIconSearchPerson;
         case A::SearchVehicle: return FlorinidaIconSearchVehicle;
         case A::TrafficStop: return FlorinidaIconPullOver;
         case A::EndTrafficStop: return FlorinidaIconEndStop;
@@ -127,7 +127,7 @@ static uint32_t actionIcon(patrol::Action action) {
         case A::RequestEMS: case A::Coroner: case A::K9Heal: return FlorinidaIconMedical;
         case A::RequestFire: return FlorinidaMenuFire;
         case A::Tow: case A::Flatbed: case A::MarkTowVehicle: return FlorinidaIconTowHook;
-        case A::DismissResponders: case A::CancelRecovery: case A::ClearSceneProps: case A::K9Dismiss: return FlorinidaMenuCross;
+        case A::DismissResponders: case A::CancelRecovery: case A::ClearSceneProps: case A::K9Dismiss: case A::PartnerLeave: return FlorinidaMenuCross;
         case A::Talk: case A::TalkChoice: case A::BreathTest: return FlorinidaIconTalk;
         case A::Roadblock: case A::PlaceBarrier: return FlorinidaIconRoadblock;
         case A::FindNewSpot: return FlorinidaIconNewSpot;

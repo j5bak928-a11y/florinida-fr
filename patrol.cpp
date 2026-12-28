@@ -100,7 +100,7 @@ bool dutyPromptAllowed=false; // off duty: the radio is closed and "Go on duty" 
 FieldHint walkUpPress{};      // last walk-up press for a radio page, for takeWalkUp
 ULONGLONG walkUpPressAt=0;
 // Someone under an order; someone cuffed; someone ordered but not cuffed; a backup officer free to take orders.
-struct CustodyView { unsigned generation=0; bool any=false,held=false,loose=false,partner=false; };
+struct CustodyView { unsigned generation=0; bool any=false,held=false,loose=false,partner=false; std::optional<bool> rider{}; }; // partner: a backup officer. rider: the player's own
 CustodyView custodyView; // under gate, published with each field sample
 FieldHint grantedTow{};
 bool fieldHintTalkable=false; // gate: the current RequestEMS hint's person can talk (H).
@@ -533,6 +533,11 @@ void leaveStopHold(Ped p);
 // patrol/k9.inc: the live FFR K9, and a passenger slot it holds (attached dogs leave the seat "free").
 bool k9Dog(Ped p);
 bool k9SeatReserved(Vehicle car,int seat);
+// patrol/partner.inc: the player's partner, whether EMS may have them, their seat, and the person they stand by.
+bool dutyPartner(Ped p);
+bool partnerHurt(Ped p);
+bool partnerSeatKept(Vehicle car,int seat);
+bool partnerCovers(Ped p);
 bool k9Holding(Ped p); // a live K9 is holding this living person: flight retries wait
 bool eligible(Ped me,Ped p,float range,TargetUse use=TargetUse::Freeze) {
     return p!=me && !serviceCrew(p) && exists(p) && IS_ENTITY_A_PED(p) && !IS_PED_A_PLAYER(p) && IS_PED_HUMAN(p) &&
@@ -678,7 +683,7 @@ Door nearestDoor(Ped me,const std::vector<Vehicle>& candidates) {
         const int passengers=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(car);
         if(passengers<1 || passengers>64 || (passengers==1 && vh::invoke<uint64_t>(0x6DEF2C9A2589560Cull,car)==::fleet::policeBike)) continue;
         const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(car,here);
-        const auto open=[&](int seat){return IS_VEHICLE_SEAT_FREE(car,seat) && !k9SeatReserved(car,seat) && !heldPrisonerSeat(car,seat);};
+        const auto open=[&](int seat){return IS_VEHICLE_SEAT_FREE(car,seat) && !k9SeatReserved(car,seat) && !partnerSeatKept(car,seat) && !heldPrisonerSeat(car,seat);};
         for(int seat=passengers==1?0:1;seat<=(std::min)(passengers-1,2);++seat) {
             // 0.8.1: at the door of the first prisoner's seat no Seat was offered. The other rear seat is, as on the radio.
             const int place=open(seat)?seat:seat>0 && passengers>2 && open(3-seat)?3-seat:-1;
@@ -1151,7 +1156,7 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         if(detained(me) || arrestActive(me,suspect))return L"An arrest is already in progress.";
         // One roll per standing Cuff command. Never when injured, carried or in a vehicle.
         resistance.clear();
-        if(standing && IS_PED_ON_FOOT(suspect) && !Escort::downReason(suspect) && !Escort::busy(suspect) &&
+        if(standing && IS_PED_ON_FOOT(suspect) && !Escort::downReason(suspect) && !Escort::busy(suspect) && !partnerCovers(suspect) &&
            resistance.roll(caughtWith(suspect)?20:0)){
             char line[80];
             sprintf_s(line,"Custody / subject resists / breakout v%u",resistance.variant);
@@ -1248,7 +1253,7 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
                 if(vh::invoke<uint64_t>(0x6DEF2C9A2589560Cull,candidate)==::fleet::policeBike) continue; // never a prisoner on a motorcycle
                 const int seat=transportSeat(GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(candidate),
                     [&](int i){return IS_VEHICLE_SEAT_FREE(candidate,i)!=0 && !k9SeatReserved(candidate,i) &&
-                        !heldPrisonerSeat(candidate,i);});
+                        !partnerSeatKept(candidate,i) && !heldPrisonerSeat(candidate,i);});
                 if(seat<0) continue;
                 nearest=distance(position(anchor),position(candidate));
                 choice={candidate,seat};
@@ -1259,6 +1264,7 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         const int seat=choice.seat;
         if(!closeTo(anchor,car,7.f)) return L"No vehicle within 7 m of the escort.";
         if(k9SeatReserved(car,seat)) return L"That seat is taken by the K9. Choose another door.";
+        if(partnerSeatKept(car,seat)) return L"That seat is your partner's. Choose another door.";
         if(heldPrisonerSeat(car,seat)) return L"That seat is held for another prisoner. Choose another door.";
         auto canContinue=[&]{return (!generation || sameShift(*generation)) && PLAYER_PED_ID()==me &&
             exists(me) && !IS_PED_DEAD_OR_DYING(me,FALSE) && hasCustodyRestraint(suspect);};
@@ -1272,7 +1278,7 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
             vh::runtime.wait(0);
             if(exists(suspect) && Escort::busy(suspect))return L"Subject is still being moved.";
             if(!canContinue() || !closeTo(me,car,7.f) || IS_ENTITY_DEAD(car) ||
-               GET_ENTITY_SPEED(car)>1.f || !IS_VEHICLE_SEAT_FREE(car,seat) || k9SeatReserved(car,seat) ||
+               GET_ENTITY_SPEED(car)>1.f || !IS_VEHICLE_SEAT_FREE(car,seat) || k9SeatReserved(car,seat) || partnerSeatKept(car,seat) ||
                heldPrisonerSeat(car,seat)) return failedPlacement();
         }
         SET_PED_INTO_VEHICLE(suspect,car,seat);
@@ -2563,8 +2569,9 @@ std::wstring requestPattern(PatrolSiren& control,Ped me,Vehicle issued,uint64_t 
     fleetSample(event);
     return std::wstring(lightPresets[next-1])+(lit?L" selected.":L" selected. Turn on the emergency lights with N.");
 }
-bool serviceCrew(Ped p) {return p.valid() && (responders.crewMember(p) || p==recoveryUnit.driver || p==transportUnit.driver || k9Dog(p));}
+bool serviceCrew(Ped p) {return p.valid() && (responders.crewMember(p) || p==recoveryUnit.driver || p==transportUnit.driver || k9Dog(p) || dutyPartner(p));}
 #include "patrol/k9.inc"
+#include "patrol/partner.inc"
 bool underTreatment(Ped p){return responders.treating(p);}
 bool recoveryPending(Ped patient){return responders.awaitingRecovery(patient);}
 // Release a held victim when EMS no longer treats or queues them, or off duty.
@@ -3086,7 +3093,9 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
             return response;
         }
         case Action::Unseat: return unseatPrisoner(me,r.target);
-        case Action::PartnerCuff: case Action::PartnerSearch: return responders.orderPartner(me,r.shift,r.action);
+        case Action::PartnerCuff: case Action::PartnerSearch: return orderOfficer(r,me);
+        case Action::PartnerJoin: case Action::PartnerFollow: case Action::PartnerWait: case Action::PartnerWatch: case Action::PartnerLeave:
+            return partnerUnit.command(r.action,me,r.shift,GetTickCount64());
         case Action::TakeBags: return evidenceDesk.takeBags(me,GetTickCount64());
         case Action::CollectEvidence: return evidenceDesk.collect(me,GetTickCount64());
         case Action::Photograph: return evidenceDesk.photograph(me,GetTickCount64());
@@ -3575,6 +3584,7 @@ void run() {
                 CustodyView view{generation,stage!=Custody::None || !waitingPrisoners.empty() || !otherStops.empty(),
                     stage==Custody::Cuffed || stage==Custody::Dragging || stage==Custody::Seated || !waitingPrisoners.empty(),
                     stage==Custody::Stopped || !otherStops.empty()};
+                view.rider=partnerUnit.ped.valid();
                 try{view.partner=responders.partnerReady(me);}catch(const vh::Missing&){}
                 WheelState wheel{generation};
                 try{if(now.duty)wheel=wheelSnapshot(me,generation,plateAhead);}catch(const vh::Missing&){wheel={generation};}
@@ -3693,6 +3703,13 @@ void run() {
         }
         if(job) { std::lock_guard<std::mutex> lock(gate);completeRequestLocked(); }
         patrolStep="K9 and roadblock";
+        // Before the K9, so the dog leaves them their seat. A missing native ends the partner only.
+        try { partnerUnit.tick(PLAYER_PED_ID(),now.duty,generation,GetTickCount64()); }
+        catch(const vh::Missing& missing) {
+            try{partnerUnit.clear("native missing");}catch(const vh::Missing&){partnerUnit=PartnerUnit{};partnerHandle={};}
+            if(lastMissing!=missing.id)reportUnit(L"Your partner is unavailable on this build.");
+            lastMissing=missing.id;
+        }
         // K9: no natives without a dog except a 200 ms focus read on duty. A missing native ends the K9 only.
         try { k9.tick(PLAYER_PED_ID(),now.duty,generation,GetTickCount64()); }
         catch(const vh::Missing& missing) {
@@ -3839,6 +3856,7 @@ void closeMdcNamed(){
     try{evidenceDesk.clear();}catch(...){}
     try{breathTests.stop();}catch(...){}
     try{sceneProps.clear();}catch(...){}
+    try{partnerUnit.clear("script stopped");}catch(...){}
 }
 void closeMdc(){ // no C++ objects here (__try)
     __try{closeMdcNamed();}
@@ -4274,12 +4292,26 @@ RowGuide rowGuide(Action action,std::optional<gps::Position> here){
         case Action::Release:return {view.any?L"":L"Nobody is under your orders."};
         case Action::Drag: case Action::Seat: case Action::Pickup:return {view.held?L"":L"Cuff someone first."};
         case Action::PartnerCuff: case Action::PartnerSearch: case Action::PartnerTransport:
-            if(!view.partner)return {L"Request patrol backup first."};
+            if(!view.partner && (action==Action::PartnerTransport || !view.rider.value_or(false)))return {L"Request patrol backup first."};
             if(action==Action::PartnerTransport)return {view.held?L"":L"Cuff someone first."};
             return {(action==Action::PartnerCuff?view.loose:view.any)?L"":L"Order someone to freeze first."};
         case Action::Book:
             if(!view.held)return {L"Cuff someone first."};
             site=Jail;place=L"jail intake";break;
+        case Action::PartnerFollow: case Action::PartnerWait: case Action::PartnerLeave:
+            return {view.rider.value_or(true)?L"":PartnerUnit::none};
+        case Action::PartnerWatch:
+            if(!view.rider.value_or(true))return {PartnerUnit::none};
+            return {view.any?L"":L"Nobody in custody to watch."};
+        case Action::PartnerJoin:{
+            if(view.rider.value_or(false))return {L"Your partner is already with you."};
+            if(!here)return {};
+            const Vector3 from{here->x,here->y,here->z,0};
+            if(PartnerUnit::stationPoint(from,PartnerUnit::stationRange))return {};
+            const auto nearest=PartnerUnit::stationPoint(from,100000.f);
+            if(!nearest)return {};
+            site=*nearest;place=site==Duty?L"duty point":site==Locker?L"locker":site==Armory?L"armory":L"motor pool";break;
+        }
         case Action::Spawn:site=MotorPool;place=L"motor pool";break;
         case Action::Issue:site=Armory;place=L"armory";break;
         case Action::Wear:site=Locker;place=L"locker";break;

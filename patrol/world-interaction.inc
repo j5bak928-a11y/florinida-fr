@@ -24,6 +24,9 @@ struct WorldInteraction {
     // and Search filled the group. F stays Request ID; Talk is its own native row (focus-actions.inc
     // B45525E9 trial) and physical H stays the keyboard shortcut.
     static constexpr const char* talkLabel="Request ID";
+    // A search takes a held button, on this prompt and on the focus rows: a stray press starts none.
+    static constexpr ULONGLONG searchHoldMs=800;
+    static bool holds(Action a){return a==Action::Search || a==Action::SearchVehicle;}
     FieldHint shown{};
     int id=0;
     bool held=false;
@@ -36,6 +39,8 @@ struct WorldInteraction {
     // The same for a controller press: padStale marks a completion that only earlier buttons can explain.
     HeldPad pad;
     bool padStale=false,seen=false;
+    ULONGLONG searchSince=0;
+    bool searchSent=false;
     static bool same(const FieldHint& a,const FieldHint& b) {
         return a.action==b.action && a.ped==b.ped && a.car==b.car && a.generation==b.generation && a.native==b.native &&
             a.anchorY==b.anchorY && a.anchorZ==b.anchorZ && a.key==b.key && a.walkUp==b.walkUp && a.placed==b.placed &&
@@ -46,11 +51,15 @@ struct WorldInteraction {
         switch(h.action) {
         case Action::Cuff:return "Cuff";
         case Action::Drag:return "Escort";
-        case Action::Search:return "Search";
+        case Action::Search:return "Search (hold)";
         case Action::RequestEMS:return "Call EMS";
         case Action::AskID:return "Request passenger ID";
-        case Action::PartnerCuff:return "Officer: cuff them";
-        case Action::PartnerSearch:return "Officer: search them";
+        case Action::PartnerCuff:return h.key?"Partner: cuff them":"Officer: cuff them"; // key: the player's own partner
+        case Action::PartnerSearch:return h.key?"Partner: search them":"Officer: search them";
+        case Action::PartnerWatch:return "Partner: watch prisoner";
+        case Action::PartnerWait:return "Partner: wait here";
+        case Action::PartnerFollow:return "Partner: follow me";
+        case Action::PartnerJoin:return "Ride with partner";
         case Action::PartnerTransport:return "Officer: take to jail";
         case Action::Seat:return h.key==0?"Seat in front passenger seat":h.key==1?"Seat in rear left":"Seat in rear right";
         case Action::Book:return "Book at jail intake";
@@ -61,7 +70,7 @@ struct WorldInteraction {
         case Action::ServeTicket:return "Hand over the ticket";
         case Action::DriverOut:return "Ask driver out";
         case Action::EndTrafficStop:return "End the stop";
-        case Action::SearchVehicle:return h.key==2?"Search without consent":h.key==1?"Search the trunk":"Search the car";
+        case Action::SearchVehicle:return h.key==2?"Search without consent (hold)":h.key==1?"Search the trunk (hold)":"Search the car (hold)";
         case Action::K9Stay:return "K9: stay";
         case Action::K9Recall:return "K9: follow";
         case Action::K9Enter:return "Load K9";
@@ -75,7 +84,7 @@ struct WorldInteraction {
     }
     void clear() {
         if(id && vh::invoke<bool>(valid,id)) vh::invoke<void>(remove,id);
-        id=0; shown={}; held=false; heldBefore=false; padStale=seen=false;
+        id=0; shown={}; held=false; heldBefore=false; padStale=seen=false; searchSince=0; searchSent=false;
     }
     std::optional<FieldHint> poll(FieldHint target,ULONGLONG now,bool (*label)(int,const char*)=promptLabel::set) {
         if(id && (!same(shown,target) || !vh::invoke<bool>(valid,id))) clear();
@@ -118,6 +127,14 @@ struct WorldInteraction {
         // Also re-grant to clear a completion that outlived an earlier press.
         if((!down || released) && now>=nextGrant){vh::invoke<void>(grant,id);nextGrant=now+500;}
         if(earlier){heldBefore=heldBefore && (down || key);padStale=padStale && down;return {};}
+        if(holds(shown.action)){
+            // Held: it still reads completed, or its own key or a fresh button is still down after it did.
+            const bool on=down || (searchSince && (key || (pad.connected && pad.fresh)));
+            if(!on){searchSince=0;searchSent=false;}
+            else if(!searchSince)searchSince=now;
+            else if(!searchSent && now-searchSince>=searchHoldMs){searchSent=true;retryAt=now+500;return shown;}
+            return {};
+        }
         const bool previouslyHeld=std::exchange(held,down);
         if(down && !previouslyHeld) {
             retryAt=now+500;

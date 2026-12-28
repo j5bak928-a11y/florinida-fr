@@ -23,10 +23,12 @@ struct FocusActions {
     int talkSet=0; // which pair the shown group uses
     // The same third slot carries Release beside Cuff and Search or Escort and Search. Its key also reloads and its
     // button cancels, so only a press held for releaseHoldMs counts. Refused by the game, the two rows stay.
-    static constexpr ULONGLONG releaseHoldMs=600;
+    static constexpr ULONGLONG releaseHoldMs=600,searchHoldMs=WorldInteraction::searchHoldMs;
     bool shownRelease=false;
     ULONGLONG releaseSince=0;
     bool releaseSent=false;
+    ULONGLONG searchSince=0; // Search is held the same way
+    bool searchSent=false;
     Ped releaseDeclined{};
     unsigned releaseDeclinedGeneration=0;
     // A Talk completion with F or Space down (or within talkKeyGuardMs), or with another row
@@ -160,7 +162,7 @@ struct FocusActions {
         case Action::Freeze:return "Freeze";
         case Action::Cuff:return "Cuff";
         case Action::Drag:return "Escort";
-        case Action::Search:return "Search";
+        case Action::Search:return "Search (hold)";
         case Action::Talk:return "Talk";
         case Action::Release:return "Release (hold)";
         default:return "";
@@ -168,7 +170,7 @@ struct FocusActions {
     }
     void clear(){
         if(group && vh::invoke<bool>(valid,group))vh::invoke<void>(remove,group);
-        group=0;talkChild=0;children={};shown={};held=false;talkHeld=false;shownTalk=shownRelease=releaseSent=false;releaseSince=0;heldBefore=0;padStale=doneBefore=0;
+        group=0;talkChild=0;children={};shown={};held=false;talkHeld=false;shownTalk=shownRelease=releaseSent=searchSent=false;releaseSince=searchSince=0;heldBefore=0;padStale=doneBefore=0;
         for(auto* k:{&spaceKey,&fKey,&rKey}){if(k->at)dropKey(*k,"focus rows removed");k->up=false;}
     }
     void declineTalk(const FieldHint& row,const char* why){
@@ -289,7 +291,8 @@ struct FocusActions {
             return {};
         }
         const unsigned in=input();
-        std::optional<FieldHint> pressed;
+        std::optional<FieldHint> pressed,search;
+        unsigned searchKey=0; // the Search row's key, whether or not it reads completed
         unsigned done=0; // keys whose row reads completed, including a press from before this group
         pad.update(false);
         // Judged once, when the row first reads completed. A fresh press of the row's key is never earlier.
@@ -299,10 +302,12 @@ struct FocusActions {
         };
         for(size_t i=0;i<children.size() && children[i];++i){
             if(!vh::invoke<bool>(WorldInteraction::valid,children[i])){clear();retryAt=now+350;retryCause=RetryCause::Revoked;return {};}
-            if(!vh::invoke<bool>(WorldInteraction::completed,children[i]))continue;
             const unsigned bit=keyFor(shown,i)==keys[1]?FDown:SpaceDown;
+            const bool searching=shown[i].action==Action::Search;
+            if(searching)searchKey=bit;
+            if(!vh::invoke<bool>(WorldInteraction::completed,children[i]))continue;
             done|=bit;
-            if(!earlier(bit))pressed=shown[i];
+            if(!earlier(bit))(searching?search:pressed)=shown[i];
         }
         bool talkDone=false;
         if(talkChild){
@@ -321,6 +326,21 @@ struct FocusActions {
         const unsigned padHeld=pad.down()?padStale:0u;
         if(!(done&(in|padHeld|~(heldBefore|padStale))) && now>=nextGrant){grantAll();nextGrant=now+500;}
         if(in & (SpaceDown|FDown))keyQuietUntil=now+talkKeyGuardMs;
+        if(searchKey){
+            // Another row's press ends a running hold. One that completes Search and Release is a Search.
+            const bool on=!pressed && (search || (searchSince && !talkDone && ((in&searchKey) || (pad.connected && pad.fresh))));
+            if(!on){searchSince=0;searchSent=false;}
+            else{
+                releaseSince=0;
+                if(shownRelease)talkDone=false;
+                if(!searchSince)searchSince=now;
+                else if(!searchSent && now-searchSince>=searchHoldMs){
+                    searchSent=true;retryAt=now+500;retryCause=RetryCause::Pressed;
+                    fleetSample("Focus / selected / Search held");
+                    for(const auto& row:shown)if(row.action==Action::Search)return row;
+                }
+            }
+        }
         if(shownRelease){
             // Held: the row still reads completed, or its own key or a fresh button is still down after it did.
             const bool down=talkDone || (releaseSince && ((in&RDown) || (pad.connected && pad.fresh)));
@@ -340,7 +360,7 @@ struct FocusActions {
             // The native row answered R itself.
             rKey.at=0;
             rKey.up=false;
-            if(pressed || now<keyQuietUntil){
+            if(pressed || search || now<keyQuietUntil){
                 // F or Space completed Talk too. Keep their own press; Talk goes for this person.
                 const std::optional<FieldHint> own=pressed && !held?pressed:std::nullopt;
                 declineTalk(shown[0],"completed with F or Space");clear();retryAt=0;

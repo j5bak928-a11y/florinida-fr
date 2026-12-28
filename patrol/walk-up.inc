@@ -122,6 +122,22 @@ FieldHint stopPrompt(Ped me,unsigned generation){
         return at(withDriver(make(Action::EndTrafficStop,car)),{mine*hi.x,.1f,.2f,0});
     return {};
 }
+// Standing still and turned to somebody of our own beside the officer.
+bool turnedTo(Ped me,Ped who){
+    const auto from=position(me),to=position(who),ahead=k9op::ahead(me);
+    return GET_ENTITY_SPEED(me)<=.3f && (to.x-from.x)*ahead.x+(to.y-from.y)*ahead.y>=distance(from,to)*.7f;
+}
+// The partner's next order, while the officer is turned to them: they are always near, so being close is not enough.
+FieldHint partnerPrompt(Ped me,unsigned generation,bool aimedAt){
+    if(!partnerUnit.ready() || !closeTo(me,partnerUnit.ped,aimedAt?7.f:PartnerUnit::reach) || (!aimedAt && !turnedTo(me,partnerUnit.ped)))return {};
+    FieldHint h{Action::Release,partnerUnit.ped,{},L"Walk-up",generation,true};
+    h.walkUp=true;h.key=1;
+    const auto next=responders.nextFor(me);
+    if(next!=Action::Release)h.action=next;
+    else if(officer==me && stage==Custody::Cuffed && partnerUnit.mode!=PartnerUnit::Mode::Watch && closeTo(me,suspect,40.f))h.action=Action::PartnerWatch;
+    else h.action=partnerUnit.mode==PartnerUnit::Mode::Follow?Action::PartnerWait:Action::PartnerFollow;
+    return h;
+}
 // The K9's next order: in and out at the rear half of the patrol car, stay and follow when the officer turns to it.
 FieldHint k9Prompt(Ped me,unsigned generation,bool aimedAt){
     if(!k9.dog.valid() || k9.leaving || k9.handler!=me || k9.hunt.target.valid())return {};
@@ -141,10 +157,7 @@ FieldHint k9Prompt(Ped me,unsigned generation,bool aimedAt){
         return h;
     }
     if(aboard || !k9.dogOnFoot || !closeTo(me,k9.dog,aimedAt?7.f:2.2f))return {};
-    if(!aimedAt){
-        const auto from=position(me),to=position(k9.dog),ahead=k9op::ahead(me);
-        if(GET_ENTITY_SPEED(me)>.3f || (to.x-from.x)*ahead.x+(to.y-from.y)*ahead.y<distance(from,to)*.7f)return {};
-    }
+    if(!aimedAt && !turnedTo(me,k9.dog))return {};
     h.action=k9.mode==K9Unit::Mode::Follow?Action::K9Stay:Action::K9Recall;
     return h;
 }
@@ -166,6 +179,7 @@ FieldHint walkUpTarget(Ped me,unsigned generation,bool duty){
         if(const auto focus=fieldTarget();focus.valid()){
             if(next.action!=Action::Release && focus==next.crew)return person(next.action,next.crew);
             if(k9Dog(focus))return k9Prompt(me,generation,true);
+            if(dutyPartner(focus))return partnerPrompt(me,generation,true);
             // The driver or the car they sit in: the same step as without aim, as the licence prompt does.
             if((focus==trafficStop.vehicle || (focus==trafficStop.driver && !underOrder(focus) && !IS_PED_ON_FOOT(focus))) && stage!=Custody::Dragging)
                 return stopPrompt(me,generation);
@@ -182,9 +196,12 @@ FieldHint walkUpTarget(Ped me,unsigned generation,bool duty){
             }
         }
         const auto stopped=frozenInReach(me),prisoner=wheelPrisoner(me);
+        const auto own=stopped.valid()?stopped:prisoner;
+        const auto mate=partnerPrompt(me,generation,false);
+        if(mate.action!=Action::Release && mate.action!=Action::PartnerWait && mate.action!=Action::PartnerFollow &&
+           (!own.valid() || distance(position(me),position(mate.ped))<distance(position(me),position(own))))return mate;
         // The backup officer beside us takes the next step instead, unless our own subject stands closer.
         if(next.action!=Action::Release){
-            const auto own=stopped.valid()?stopped:prisoner;
             if(!own.valid() || distance(position(me),position(next.crew))<distance(position(me),position(own)))return person(next.action,next.crew);
         }
         if(stopped.valid())return person(Action::Cuff,stopped);
@@ -212,7 +229,14 @@ FieldHint walkUpTarget(Ped me,unsigned generation,bool duty){
         }
     }
     if(const auto spot=stationSpot(position(me),duty))return place(Action::StationPoint,spot->at,spot->opens);
-    return duty?k9Prompt(me,generation,false):FieldHint{};
+    if(!duty)return {};
+    // The duty point has no other use during a shift.
+    if(!partnerUnit.ped.valid() && ownPoints() && sites[Duty].set){
+        const auto& p=sites[Duty].p;
+        if(distance(position(me),{p.x,p.y,p.z,0})<=2.5f)return place(Action::PartnerJoin,{p.x,p.y,p.z+.35f,0});
+    }
+    if(const auto mate=partnerPrompt(me,generation,false);mate.action!=Action::Release)return mate;
+    return k9Prompt(me,generation,false);
 }
 // Script fiber only: whether the walk-up prompt shows instead of what the field sample offers without aim.
 bool walkUpWins(const FieldHint& walk,const FieldHint& field){
@@ -220,10 +244,11 @@ bool walkUpWins(const FieldHint& walk,const FieldHint& field){
         case Action::Seat: case Action::Book: case Action::KeepControl:return true;
         case Action::Cuff: case Action::Drag: case Action::Search:
         case Action::Freeze: case Action::Unseat: case Action::ServeTicket: case Action::BreathTest: case Action::DriverOut: case Action::EndTrafficStop:
-        case Action::PartnerCuff: case Action::PartnerSearch: case Action::PartnerTransport:return field.action!=Action::RequestEMS && field.action!=Action::Coroner;
+        case Action::PartnerCuff: case Action::PartnerSearch: case Action::PartnerTransport: case Action::PartnerWatch:return field.action!=Action::RequestEMS && field.action!=Action::Coroner;
         case Action::SearchVehicle: // a passenger at this window shows ID first
             return field.action!=Action::RequestEMS && field.action!=Action::Coroner &&
                 !(field.action==Action::AskID && field.car.valid() && !stopSeen.licence(field.ped));
+        case Action::PartnerWait: case Action::PartnerFollow: case Action::PartnerJoin:
         case Action::K9Stay: case Action::K9Recall: case Action::K9Enter: case Action::K9Exit: // behind everything else
             return field.action!=Action::RequestEMS && field.action!=Action::Coroner && !field.native && !(field.action==Action::AskID && field.car.valid());
         case Action::CollectEvidence:
@@ -265,7 +290,8 @@ std::optional<Request> walkUpRequest(const FieldHint& press){
             return r;
         case Action::K9Stay: case Action::K9Recall: case Action::K9Enter: case Action::K9Exit:
             r.key=press.key;r.fromK9=true;r.k9Dog=press.ped;return r; // K9Unit::command() checks both again
-        case Action::PartnerCuff: case Action::PartnerSearch:return r; // responders.orderPartner() finds both again
+        case Action::PartnerCuff: case Action::PartnerSearch: // orderOfficer() finds the subject again
+        case Action::PartnerWatch: case Action::PartnerWait: case Action::PartnerFollow: case Action::PartnerJoin:r.target=press.ped;return r;
         case Action::TakeBags: case Action::Photograph: case Action::CollectEvidence:return r;
         default:return std::nullopt;
     }

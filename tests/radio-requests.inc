@@ -21,6 +21,18 @@ static void exerciseRadioRequests() {
     }
     patrol::capturedAction.reset();pick(L"Motorcycle backup");
     require(patrol::capturedAction && patrol::capturedAction->action==A::RequestGround && patrol::capturedAction->key==patrol::MotorcycleBackup);
+    // The player's own partner: after every older row, so saved shortcuts keep their numbers.
+    {
+        const std::pair<const wchar_t*,A> partner[]{{L"Ride with partner",A::PartnerJoin},{L"Partner: follow me",A::PartnerFollow},
+            {L"Partner: wait here",A::PartnerWait},{L"Partner: watch prisoner",A::PartnerWatch},{L"Send partner home",A::PartnerLeave}};
+        const auto& rows=choices(state);
+        require(rows.size()==18 && std::wstring_view(rows[12].label)==L"Roadblock with spikes");
+        for(size_t i=0;i<std::size(partner);++i){
+            require(std::wstring_view(rows[13+i].label)==partner[i].first);
+            patrol::capturedAction.reset();pick(partner[i].first);
+            require(menu==Page::Requests && patrol::capturedAction && patrol::capturedAction->action==partner[i].second);
+        }
+    }
     pick(L"Radio traffic");require(menu==Page::Transmissions);
     auto back=[] {require(capture(VK_LEFT,true) && capture(VK_LEFT,false));tick();};
     back();require(menu==Page::Requests);back();require(menu==Page::Radio);

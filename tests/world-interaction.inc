@@ -102,6 +102,29 @@ void exerciseWorldInteraction() {
         // One press acts once and carries what it was pressed on.
         buttonDown=true;pressed=walk.poll(place(A::StationPoint,{9,6,7,0},patrol::MotorPool),at+=20,label);
         expect(pressed && pressed->action==A::StationPoint && pressed->key==patrol::MotorPool && !walk.poll(place(A::StationPoint,{9,6,7,0},patrol::MotorPool),at+=20,label));
+        // Searches have to be held, by the key or a controller button: a tap does nothing and a full hold searches once.
+        expect(shows(person(A::Search))=="Search (hold)" && shows(person(A::SearchVehicle))=="Search the car (hold)" &&
+               shows(person(A::SearchVehicle,1))=="Search the trunk (hold)" && shows(person(A::SearchVehicle,2))=="Search without consent (hold)");
+        {
+            static bool heldKey;static menuInput::PadSample heldPad;
+            heldKey=false;heldPad={};heldPad.connected=true;
+            walk.fDown=[]()->bool{return heldKey;};walk.pad.read=[]()->menuInput::PadSample{return heldPad;};
+            for(const auto& search:{person(A::Search),person(A::SearchVehicle,1)})for(int pad=0;pad<2;++pad){
+                const auto hold=[&](bool on){buttonDown=on;if(pad)heldPad.pad.wButtons=WORD(on?XINPUT_GAMEPAD_X:0);else heldKey=on;};
+                const auto step=[&](ULONGLONG later){return walk.poll(search,at+=later,label);};
+                hold(false);walk.clear();step(1100);expect(live && !step(20));
+                hold(true);expect(!step(20) && !step(300));hold(false);expect(!step(20));       // a tap
+                hold(true);expect(!step(20) && !step(W::searchHoldMs-20));
+                buttonDown=false;                                                                // the prompt may read completed for a moment only
+                pressed=step(20);expect(pressed && pressed->action==search.action && pressed->key==search.key);
+                expect(!step(300) && !step(1500));                                               // still held: once
+                hold(false);step(20);hold(true);step(20);expect(bool(step(W::searchHoldMs)));
+                walk.clear();step(1100);expect(live && !step(20) && !step(1500));                // held from before this prompt
+                hold(false);step(20);hold(true);step(20);expect(bool(step(W::searchHoldMs)));
+                hold(false);step(20);
+            }
+            walk.fDown=W::readF;walk.pad.read=patrol::HeldPad::readPad;
+        }
         // An unmarked hint of the same action is not a walk-up prompt.
         auto plain=person(A::Cuff);plain.walkUp=false;expect(!walk.poll(plain,at+=1100,label) && !live);
         walk.clear();buttonDown=false;

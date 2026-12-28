@@ -35,16 +35,16 @@
     {const auto r=walkUpRequest(spNow);expect(r && r->action==Action::DriverOut && r->fromWheel && r->target==evDriver && r->doorCar==evCar);}
     // The far side searches the cabin and the back the trunk, each until it was done.
     spNow=spAt(1.3f,.3f);
-    expect(spNow.action==Action::SearchVehicle && spNow.car==evCar && spNow.placed && spNow.at.x>0 && spSays(spNow,"Search the car") && !walkUpWins(spNow,spHurt));
+    expect(spNow.action==Action::SearchVehicle && spNow.car==evCar && spNow.placed && spNow.at.x>0 && spSays(spNow,"Search the car (hold)") && !walkUpWins(spNow,spHurt));
     {const auto r=walkUpRequest(spNow);expect(r && r->fromWheel && r->doorCar==evCar && !wheelStale(*r));}
     // A passenger who has not shown ID yet comes first.
     {const Ped spGuest{986,1};const FieldHint spAsk{Action::AskID,spGuest,evCar,L"Request passenger ID",shift};
      expect(!walkUpWins(spNow,spAsk));stopSeen.licences.push_back(spGuest);expect(walkUpWins(spNow,spAsk));stopSeen.licences.clear();}
     // Told no once: the prompt says what the next press means.
-    evidenceDesk.searchCar(evMe,evCar);expect(evidenceDesk.searched.empty() && spSays(spAt(1.3f,.3f),"Search without consent"));
+    evidenceDesk.searchCar(evMe,evCar);expect(evidenceDesk.searched.empty() && spSays(spAt(1.3f,.3f),"Search without consent (hold)"));
     evidenceDesk.consents.clear();evidenceDesk.forced=0;evidenceDesk.searchCar(evMe,evCar);evidenceDesk.open.clear();found();
     expect(spAt(1.3f,.3f).action==Action::Release);
-    spNow=spAt(0,-3.f);expect(spNow.action==Action::SearchVehicle && spNow.at.y<-2.f && spSays(spNow,"Search the trunk"));
+    spNow=spAt(0,-3.f);expect(spNow.action==Action::SearchVehicle && spNow.at.y<-2.f && spSays(spNow,"Search the trunk (hold)"));
     evidenceDesk.searchCar(evMe,evCar);evidenceDesk.open.clear();found();expect(spAt(0,-3.f).action==Action::Release);
     // The driver is out: their side of the car searches too, then ends the stop.
     evSeated=false;trafficStop.driverOrderedOut=true;expect(spWindow().action==Action::EndTrafficStop);

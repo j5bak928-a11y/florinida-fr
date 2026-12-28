@@ -129,6 +129,15 @@
         koOcc[0]=koMe;
         koRide.clear(koDog);
     }
+    // The front seat is the partner's: the dog takes the back, also before they are in.
+    {
+        const auto koPartner=partnerUnit.ped;const auto koKept=partnerUnit.car;const int koPlace=partnerUnit.seat;
+        partnerUnit.ped=koOther;partnerUnit.car=koCar;partnerUnit.seat=0;
+        K9Ride koBehind;
+        expect(koBehind.step(koMe,koDog,6600,true) && koBehind.reserved(koCar,2) && !koBehind.reserved(koCar,0));
+        koBehind.clear(koDog);for(Ped& p:koOcc)if(p==koDog)p={};
+        partnerUnit.ped=koPartner;partnerUnit.car=koKept;partnerUnit.seat=koPlace;
+    }
     // Never displace anyone and never board a bike: no seat writes at all.
     {
         K9Ride koFull;

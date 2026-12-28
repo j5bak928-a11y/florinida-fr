@@ -42,7 +42,9 @@ enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear,
     // A seated prisoner out of the car again, still cuffed. Appended likewise.
     Unseat,
     // The hold against a breakout (keep-control.inc). Never a request. Appended likewise.
-    KeepControl };
+    KeepControl,
+    // The player's own partner (partner.inc). PartnerCuff and PartnerSearch go to them too. Appended likewise.
+    PartnerJoin, PartnerFollow, PartnerWait, PartnerWatch, PartnerLeave };
 // 0.7.0 Test #5: VIbrant FR presets, key n = presets36[n-1] in vibrant/preset_pack.hpp.
 inline constexpr const wchar_t* lightPresets[]{L"W Split",L"Crossfire",L"W Double",L"W SigAlert",L"W Comet",L"W Action",
     L"FS Double 80",L"FS Double120",L"FS Triple90",L"FS Quad75",L"FS Legend",L"Amber Sweep",L"DVI Sync",L"DVI Ultra 12",L"DVI Ultra"};

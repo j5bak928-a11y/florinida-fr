@@ -67,11 +67,11 @@ void exerciseFocusActions(){
     options.mask|=patrol::SearchPrompt|patrol::FrozenPrompt; // contextFor after that person's freeze
     expect(!focus.poll(id,options,5,2900,label) && !live);
     presses=0;
-    expect(!focus.poll(id,options,5,3400,label) && labels[0]=="Cuff" && labels[1]=="Search");
+    expect(!focus.poll(id,options,5,3400,label) && labels[0]=="Cuff" && labels[1]=="Search (hold)");
     presses=100;press=focus.poll(id,options,5,3450,label);
     expect(press && press->action==A::Cuff && press->ped==other);
     presses=0;options.mask=patrol::EscortPrompt|patrol::SearchPrompt;
-    expect(!focus.poll({},options,5,4100,label) && labels[0]=="Escort" && labels[1]=="Search");
+    expect(!focus.poll({},options,5,4100,label) && labels[0]=="Escort" && labels[1]=="Search (hold)");
     options.mask=patrol::StopEscortPrompt;
     expect(!focus.poll({},options,5,4800,label) && labels[0]=="Stop escort" && labels[1].empty());
     expect(!focus.poll(id,{},6,4900,label) && !live);
@@ -99,23 +99,60 @@ void exerciseFocusActions(){
     expect(!focus.poll({},another,5,9400,label) && live && removed==8 && labels[0]=="Cuff" && labels[1].empty());
     expect(!focus.poll({},another,5,10000,label) && live && labels[0]=="Cuff");
     focus.clear();
+    // Search has to be held: a tap does nothing, a full hold searches once, letting go starts over.
+    {
+        presses=0;talkDown=false;
+        static unsigned searchKeys;static menuInput::PadSample searchPad;
+        searchKeys=F::Foreground;searchPad={};searchPad.connected=true;
+        F s;s.input=[]{return searchKeys;};s.pad.read=[]()->menuInput::PadSample{return searchPad;};
+        const patrol::TargetPrompt cuffed{patrol::EscortPrompt|patrol::SearchPrompt,other,{}};
+        const auto step=[&](ULONGLONG when){return s.poll({},cuffed,5,when,label);};
+        const auto key=[&](bool on){presses=on?101:0;searchKeys=F::Foreground|(on?unsigned(F::FDown):0u);};
+        const auto button=[&](bool on){presses=on?101:0;searchPad.pad.wButtons=WORD(on?XINPUT_GAMEPAD_X:0);};
+        for(int pad=0;pad<2;++pad){
+            const ULONGLONG t=12000+pad*4000;
+            const auto hold=[&](bool on){if(pad)button(on);else key(on);};
+            s.clear();s.retryAt=0;hold(false);
+            expect(!step(t) && live && labels[0]=="Escort" && labels[1]=="Search (hold)");
+            hold(true);expect(!step(t+50) && !step(t+400));                 // a tap
+            hold(false);expect(!step(t+450));
+            hold(true);expect(!step(t+500) && !step(t+500+F::searchHoldMs-20));
+            presses=0;                                                       // the row may read completed for a moment only
+            press=step(t+500+F::searchHoldMs);expect(press && press->action==A::Search && press->ped==other);
+            expect(!step(t+1400) && !step(t+2600));                          // still held: once
+            hold(false);expect(!step(t+2700));
+            hold(true);expect(!step(t+2750));press=step(t+2750+F::searchHoldMs);expect(press && press->action==A::Search);
+            hold(false);step(t+3700);
+        }
+        // Held from before these rows: nothing until it is let go.
+        key(true);s.clear();s.retryAt=0;expect(!step(21000) && live && !step(21050) && !step(22500));
+        key(false);step(22550);key(true);expect(!step(22600) && step(22600+F::searchHoldMs));
+        // The other row still takes one press, and ends a hold that was running.
+        key(false);step(24000);key(true);expect(!step(24050));
+        searchKeys=F::Foreground|F::FDown|F::SpaceDown;presses=100;press=step(24200);expect(press && press->action==A::Drag);
+        presses=0;searchKeys=F::Foreground|F::FDown;expect(!step(24050+F::searchHoldMs) && !step(25500));key(false);step(25600);
+        // A press that completes Search and Release is a Search, never a release.
+        key(true);talkDown=true;step(26000);press=step(26000+F::searchHoldMs);expect(press && press->action==A::Search);
+        expect(!step(27500) && !step(28500));
+        talkDown=false;key(false);s.clear();
+    }
     // Release: a third row beside Cuff and Search, or Escort and Search. It has to be held, since R also reloads.
     {
         F r;r.input=[]()->unsigned{return F::Foreground;};
         presses=0;
         const patrol::TargetPrompt held3{patrol::CuffPrompt|patrol::SearchPrompt|patrol::FrozenPrompt,other,{}};
-        expect(!r.poll(id,held3,5,20000,label) && live && definition==0x54E757F4u && labels[0]=="Cuff" && labels[1]=="Search" && labels[2]=="Release (hold)" && grants[2]==1);
+        expect(!r.poll(id,held3,5,20000,label) && live && definition==0x54E757F4u && labels[0]=="Cuff" && labels[1]=="Search (hold)" && labels[2]=="Release (hold)" && grants[2]==1);
         presses=102;expect(!r.poll(id,held3,5,20100,label) && !r.poll(id,held3,5,20500,label));
         presses=0;expect(!r.poll(id,held3,5,20600,label));                       // a tap does nothing
         presses=102;expect(!r.poll(id,held3,5,20700,label));
         press=r.poll(id,held3,5,21350,label);expect(press && press->action==A::Release && press->ped==other && !r.poll(id,held3,5,21400,label));
         presses=0;r.clear();
         const patrol::TargetPrompt cuffed3{patrol::EscortPrompt|patrol::SearchPrompt,other,{}};
-        expect(!r.poll({},cuffed3,5,23000,label) && labels[0]=="Escort" && labels[1]=="Search" && labels[2]=="Release (hold)");
+        expect(!r.poll({},cuffed3,5,23000,label) && labels[0]=="Escort" && labels[1]=="Search (hold)" && labels[2]=="Release (hold)");
         r.clear();
         // The game refuses three rows: the two that matter stay.
         refuseTalkGroup=true;
-        expect(!r.poll({},cuffed3,5,25000,label) && live && definition==0xA56AF926u && labels[0]=="Escort" && labels[1]=="Search" && labels[2].empty());
+        expect(!r.poll({},cuffed3,5,25000,label) && live && definition==0xA56AF926u && labels[0]=="Escort" && labels[1]=="Search (hold)" && labels[2].empty());
         r.clear();refuseTalkGroup=false;
         // Never beside a walking escort, or where Talk stands.
         const patrol::TargetPrompt walking{patrol::StopEscortPrompt,other,{}};
@@ -146,7 +183,7 @@ void exerciseFocusActions(){
         r.clear();
         expect(!r.poll(id,freezing,5,62000,label) && live && labels[0]=="Freeze" && labels[1]=="Request ID");
         before=removed;
-        expect(!r.poll(id,frozenRows,5,62100,label) && live && removed==before+1 && labels[0]=="Cuff" && labels[1]=="Search");
+        expect(!r.poll(id,frozenRows,5,62100,label) && live && removed==before+1 && labels[0]=="Cuff" && labels[1]=="Search (hold)");
         // Native Freeze at +100 (quiet ends exactly when the build's throttle would): still 500 ms quiet.
         r.clear();
         expect(!r.poll(id,freezing,5,63000,label) && live && labels[0]=="Freeze");
@@ -154,7 +191,7 @@ void exerciseFocusActions(){
         expect(press && press->action==A::Freeze && press->ped==other);
         presses=0;
         expect(!r.poll(id,frozenRows,5,63200,label) && !live && !r.poll(id,frozenRows,5,63599,label) && !live);
-        expect(!r.poll(id,frozenRows,5,63600,label) && live && labels[0]=="Cuff" && labels[1]=="Search");
+        expect(!r.poll(id,frozenRows,5,63600,label) && live && labels[0]=="Cuff" && labels[1]=="Search (hold)");
         // Space fallback Freeze: the same 500 ms quiet.
         r.clear();
         expect(!r.poll(id,freezing,5,64500,label) && live && labels[0]=="Freeze" && !r.poll(id,freezing,5,64550,label));
@@ -324,7 +361,7 @@ void exerciseFocusActions(){
         expect(!order.poll(id,beforeFreeze,5,31050,label) && !order.poll(id,beforeFreeze,5,31400,label) && !order.fromSpace);
         keyBits=up;
         const patrol::TargetPrompt frozen{patrol::FreezePrompt|patrol::CuffPrompt|patrol::SearchPrompt|patrol::FrozenPrompt,other,{}};
-        expect(!order.poll(id,frozen,5,32000,label) && live && labels[0]=="Cuff" && labels[1]=="Search"); // Freeze's slot
+        expect(!order.poll(id,frozen,5,32000,label) && live && labels[0]=="Cuff" && labels[1]=="Search (hold)"); // Freeze's slot
         const int before=removed;
         expect(!order.poll(id,unfrozen,5,32100,label) && !live && removed==before+1);      // released: not held
         expect(!order.poll(id,cuffing,5,33000,label) && live && labels[0]=="Cuff" && labels[1]=="Request ID");
@@ -396,7 +433,7 @@ void exerciseFocusActions(){
         t.clear();
         const patrol::TargetPrompt frozenPrompt{patrol::CuffPrompt|patrol::SearchPrompt|patrol::FrozenPrompt,other,{}};
         expect(!t.poll(idAt(12),frozenPrompt,12,45100,label,true) && live && definition==0x54E757F4u &&
-               labels[0]=="Cuff" && labels[1]=="Search" && labels[2]=="Release (hold)");
+               labels[0]=="Cuff" && labels[1]=="Search (hold)" && labels[2]=="Release (hold)");
         t.clear();
         // 0.7.0 Test #9: Talk no longer needs Freeze. Unfrozen (CuffPrompt alone): no Cuff row, Request ID
         // on F (B001E5ED) and Talk; FA7CD27F is neither requested nor granted.
@@ -490,7 +527,7 @@ void exerciseFocusActions(){
         keyBits=spaceHeld;presses=100;press=carry.poll(id,freezing,5,80100,label);
         expect(press && press->action==A::Freeze && press->ped==other);
         expect(!carry.poll(id,frozenRows,5,80200,label) && !live);
-        expect(!carry.poll(id,frozenRows,5,80600,label) && live && labels[0]=="Cuff" && labels[1]=="Search");
+        expect(!carry.poll(id,frozenRows,5,80600,label) && live && labels[0]=="Cuff" && labels[1]=="Search (hold)");
         expect(!carry.poll(id,frozenRows,5,80650,label));                                    // was: Cuff, unasked
         expect(!carry.poll(id,frozenRows,5,81200,label) && grants[0]==1);
         keyBits=up;                                                                          // released, completion lingers
@@ -549,7 +586,7 @@ void exerciseFocusActions(){
         holdPad(XINPUT_GAMEPAD_X);presses=100;press=stick.poll(id,freezing,5,90100,label);
         expect(press && press->action==A::Freeze && press->ped==other);
         expect(!stick.poll(id,frozenRows,5,90200,label) && !live);
-        expect(!stick.poll(id,frozenRows,5,90600,label) && live && labels[0]=="Cuff" && labels[1]=="Search");
+        expect(!stick.poll(id,frozenRows,5,90600,label) && live && labels[0]=="Cuff" && labels[1]=="Search (hold)");
         expect(!stick.poll(id,frozenRows,5,90650,label));                                    // was: Cuff, unasked
         expect(!stick.poll(id,frozenRows,5,91200,label) && grants[0]==1);
         holdPad(0);                                                                          // released, completion lingers
@@ -583,7 +620,7 @@ void exerciseFocusActions(){
         const patrol::TargetPrompt prisonerRows{patrol::EscortPrompt|patrol::SearchPrompt,civilian,{}};
         const patrol::FieldHint prisonerId{A::AskID,civilian,{},L"ID",5};
         presses=0;talkDown=false;
-        expect(!beside.poll(id,frozenRows,5,95000,label) && live && labels[0]=="Cuff" && labels[1]=="Search");
+        expect(!beside.poll(id,frozenRows,5,95000,label) && live && labels[0]=="Cuff" && labels[1]=="Search (hold)");
         int before=removed;
         beside.blink=true;
         expect(!beside.poll(prisonerId,prisonerOnly,5,95100,label) && live && removed==before && labels[0]=="Cuff"); // was: replaced

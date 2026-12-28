@@ -19,7 +19,7 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
         return {};
     }
     auto person=[&](Ped p,bool direct)->FieldHint{
-        if(!exists(p) || p==me || !IS_ENTITY_A_PED(p) || serviceCrew(p) || !closeTo(me,p,direct?12.f:4.5f))return {};
+        if(!exists(p) || p==me || !IS_ENTITY_A_PED(p) || (serviceCrew(p) && !partnerHurt(p)) || !closeTo(me,p,direct?12.f:4.5f))return {};
         if(IS_ENTITY_DEAD(p)){
             if(recoveryUnit.phase==RecoveryUnit::Phase::Idle && recoveryUnit.bodyAllowed(p,me))
                 return {Action::Coroner,p,{},L"Request coroner for this person",generation};

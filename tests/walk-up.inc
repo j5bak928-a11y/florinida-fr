@@ -10,7 +10,7 @@
     // Cuffed beside the officer: Search once, sent like the wheel's Search, which needs no aim.
     const auto wuSearched=std::exchange(evidenceDesk.searched,{});
     const auto wuSearch=wuAt();
-    expect(wuSearch.action==Action::Search && wuSearch.ped==civilian && wuSearch.walkUp && wuSearch.native && !strcmp(WorldInteraction::walkUpLabel(wuSearch),"Search"));
+    expect(wuSearch.action==Action::Search && wuSearch.ped==civilian && wuSearch.walkUp && wuSearch.native && !strcmp(WorldInteraction::walkUpLabel(wuSearch),"Search (hold)"));
     {
         const auto wuAsk=walkUpRequest(wuSearch);
         expect(wuAsk && wuAsk->action==Action::Search && wuAsk->target==civilian && wuAsk->aimed && wuAsk->fromWheel && !wuAsk->fromField);
