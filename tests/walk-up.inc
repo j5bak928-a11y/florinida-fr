@@ -7,7 +7,17 @@
     const auto wuEvidenceOpen=std::exchange(evidenceDesk.open,{}); // what an earlier search left on this person
     const auto wuFleet=lastFleetCar;
     aimed={};
-    // Cuffed beside the officer: Escort, sent like the wheel's Escort, which needs no aim.
+    // Cuffed beside the officer: Search once, sent like the wheel's Search, which needs no aim.
+    const auto wuSearched=std::exchange(evidenceDesk.searched,{});
+    const auto wuSearch=wuAt();
+    expect(wuSearch.action==Action::Search && wuSearch.ped==civilian && wuSearch.walkUp && wuSearch.native && !strcmp(WorldInteraction::walkUpLabel(wuSearch),"Search"));
+    {
+        const auto wuAsk=walkUpRequest(wuSearch);
+        expect(wuAsk && wuAsk->action==Action::Search && wuAsk->target==civilian && wuAsk->aimed && wuAsk->fromWheel && !wuAsk->fromField);
+        expect(act(*wuAsk,player).rfind(L"Search found: ",0)==0);
+        evidenceDesk.open.clear();
+    }
+    // Then Escort, sent the same way.
     auto wuEscort=wuAt();
     expect(wuEscort.action==Action::Drag && wuEscort.ped==civilian && wuEscort.walkUp && wuEscort.native && !wuEscort.placed && wuEscort.generation==wuShift);
     auto wuSent=walkUpRequest(wuEscort);
@@ -57,6 +67,7 @@
     const FieldHint wuLicense{Action::AskID,whOther,whCar,L"Request driver's license",wuShift,true};
     const FieldHint wuID{Action::AskID,whOther,{},L"Ask this person for ID",wuShift},wuTow{Action::MarkTowVehicle,{},whCar,L"Mark vehicle for tow",wuShift,true};
     expect(!walkUpWins(wuNothing,wuID) && walkUpWins(wuEscort,wuNothing) && walkUpWins(wuEscort,wuID) && walkUpWins(wuPlace,wuTow) && walkUpWins(wuPlace,wuID));
+    expect(!walkUpWins(wuSearch,wuCasualty) && walkUpWins(wuSearch,wuNothing) && walkUpWins(wuSearch,wuTow));
     expect(!walkUpWins(wuEscort,wuCasualty) && !walkUpWins(wuCuff,wuCasualty) && walkUpWins(wuSeatHint,wuCasualty) && walkUpWins(wuBook,wuCasualty));
     expect(!walkUpWins(wuPlace,wuLicense) && !walkUpWins(wuPlace,wuCasualty) && walkUpWins(wuCuff,wuLicense));
     // The radio takes a page press once, within a second, in the same shift.
@@ -65,6 +76,6 @@
     wuHand(wuBook,GetTickCount64()-1500);expect(takeWalkUp().action==Action::Release);
     auto wuOld=wuBook;wuOld.generation=wuShift+1;wuHand(wuOld,GetTickCount64());expect(takeWalkUp().action==Action::Release);
     suspect=civilian;officer=player;stage=Custody::Cuffed;cuffs=true;freezeOwnsTasks=false;aimed={};officerPosition={};followerPosition={1.5f,0,0,0};
-    playerEscort={};cuffedHold={};evidenceDesk.open=wuEvidenceOpen;
+    playerEscort={};cuffedHold={};evidenceDesk.open=wuEvidenceOpen;evidenceDesk.searched=wuSearched;
     puts("Walk-up prompts: Cuff, Escort, Seat and Book without aim, one at a time; aim, reach, order and shift respected.");
 }

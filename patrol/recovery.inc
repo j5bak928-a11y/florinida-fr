@@ -14,6 +14,7 @@ struct RecoveryUnit {
     ULONGLONG deadline=0,nextCheck=0;
     ULONGLONG lastUpdate=0,activeTime=0;
     bool mapAvailable=false,walkIssued=false,carryPaused=false;
+    bool movedUp=false; // the one unseen move to a clear lane is spent
     bool slowed=false,parking=false,repositioned=false,braced=false;
     ULONGLONG nextBrake=0,nextExit=0;
     float nearestApproach=100000.f;
@@ -741,14 +742,37 @@ struct RecoveryUnit {
            vh::runtime.exists(moveBlip) && vh::invoke<bool>(moveBlip,marker.id,p))marker.markedAt=p;
         marker.update(medical()?"Coroner":service==Action::Tow?"Tow truck":"Flatbed",p,"blip_style_friendly",false,"blip_car",true,colorFriendly);
     }
-    void retryApproach(ULONGLONG now) {
+    // After two reroutes: once, unseen, set the truck down on a clear inbound lane instead of giving up.
+    bool moveUp(Ped me,ULONGLONG now) {
+        if(movedUp || !Responders::canMoveUp(unit,me))return false;
+        const auto before=start;
+        float heading=0;bool found=false;
+        if(medical())found=Responders::roadStart(position(me),approach,start,heading,true) && clearStart(me,start) && distance(start,origin)>=35.f;
+        else{
+            DistantLane distant,nearby;bool traffic=false;
+            found=truckStart(me,heading,distant,nearby,traffic,true);
+        }
+        if(!found || distance(start,position(me))<Responders::unseenRange || distance(start,position(unit))<15.f){start=before;return false;}
+        if(GET_ENTITY_SPEED(unit)>1.f){
+            if(now>=nextBrake){BRING_VEHICLE_TO_HALT(unit,4.f,3000,FALSE,FALSE);nextBrake=now+2500;}
+            return true;
+        }
+        releaseBrakes();
+        Responders::setDown(unit,start,heading);
+        movedUp=true;approachRetries=1;deadline=(std::max)(deadline,now+75000);
+        routeToPickup(now);
+        logApproach("stuck out of sight / moved to a clear lane");
+        return true;
+    }
+    void retryApproach(Ped me,ULONGLONG now) {
         if(approachRetries>=2){
+            if(moveUp(me,now))return;
             logApproach("approach stalled");
             const auto label=std::wstring(name());
             finish();reportUnit(label+L" blocked after two reroutes. Clear the approach road and request again.");return;
         }
         // Pick a fresh nearby road node. Reissue the original route only
-        // when no other node can be verified, never move the truck by hand.
+        // when no other node can be verified.
         const auto here=position(unit);
         Vector3 best=approach;
         float cost=100000.f;
@@ -1403,7 +1427,7 @@ struct RecoveryUnit {
                     // Test #8 stopped at the lot entrance 26 m from the
                     // load. The 22 m limit applies to the actual truck move.
                     if(speed<=.35f && range<=28.f && correctHook(me,now))return;
-                    retryApproach(now);return;
+                    retryApproach(me,now);return;
                 }
             }else if(!alignUntil)stationarySince=0;
             Vector3 truckLow{},truckHigh{};
@@ -1441,11 +1465,11 @@ struct RecoveryUnit {
                         if(distance(here,turnEntry)>3.f){
                             if(now<alignUntil)return;
                             if(correctHook(me,now))return;
-                            logApproach("side entry missed / rerouting");retryApproach(now);return;
+                            logApproach("side entry missed / rerouting");retryApproach(me,now);return;
                         }
                         sideApproach=false;
                         if(!turnCorridor(here,pullAhead,(truckHigh.x-truckLow.x)*.5f+.35f)){
-                            logApproach("turn path changed / rerouting");retryApproach(now);return;
+                            logApproach("turn path changed / rerouting");retryApproach(me,now);return;
                         }
                         // The turn often starts facing away from the exit.
                         // Give park the far point AND outgoing heading.
@@ -1515,7 +1539,7 @@ struct RecoveryUnit {
                     }
                     if(range>32.f && range>lastProgressRange+10.f){
                         logApproach("parking route diverged");
-                        retryApproach(now);return;
+                        retryApproach(me,now);return;
                     }
                     if(speed>=.5f)stationarySince=0;
                     else if(!stationarySince)stationarySince=now;
@@ -1564,7 +1588,7 @@ struct RecoveryUnit {
                     reportUnit(rearPickup?L"Front blocked. Recovery driver is lining up behind the vehicle.":
                                           L"Recovery driver is lining up with the front of the vehicle.");return;
                 }
-                if(stalled && range>loadRange){retryApproach(now);return;}
+                if(stalled && range>loadRange){retryApproach(me,now);return;}
             }
             if(!slowed && range<=30.f && vh::runtime.exists(TrafficStop::cruiseSpeed)){
                 vh::invoke<void>(TrafficStop::cruiseSpeed,driver,4.f);slowed=true;

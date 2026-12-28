@@ -10,7 +10,7 @@ bool besideDriverWindow(Ped me,Ped driver,Vehicle car) {
         std::hypot(seat.x-feet.x,seat.y-feet.y)<2.f && std::abs(seat.z-feet.z)<2.5f;
 }
 FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasualty=false,std::optional<Entity> focus={},
-                       std::optional<Vehicle>* plateAhead=nullptr){
+                       std::optional<Vehicle>* plateAhead=nullptr,Ped lastHurt={}){
     if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE))return {};
     if(!IS_PED_ON_FOOT(me)){
         if(trafficStop.driver.valid())return {};
@@ -87,6 +87,11 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
             return recovery;
         }
     }
+    // The casualty in focus a moment ago, under every live check again.
+    if(!aimed.valid() && lastHurt.valid()){
+        const auto still=person(lastHurt,true);
+        if(still.action==Action::RequestEMS || still.action==Action::Coroner)return still;
+    }
     // Deliberate targeting was handled above. Skip broad searches near
     // downed incident actors while the engine changes their state.
     if(nearCasualty)return {};
@@ -125,10 +130,12 @@ struct CasualtyGuard {
         if(sampled)*sampled=target;
         const bool person=target.valid() && IS_ENTITY_A_PED(target);
         // Lock-on flickers during a fall. Don't sweep nearby cars or switch
-        // to an unrelated ID during the gap. Never retain the old action.
+        // to an unrelated ID during the gap. Never retain the old action: the same casualty
+        // is resolved again, for one grace period after the last real sighting.
         const bool quiet=nearbyBody || now<quietUntil;
         if(!person && (target.valid() || !quiet))found=recoveryUnit.markCandidate(me,quiet,target);
-        const auto hint=resolveField(me,generation,found,nearbyBody || (wasFocused && now<quietUntil),target);
+        const Ped blink=!target.valid() && now<quietUntil?lastCasualty:Ped{};
+        const auto hint=resolveField(me,generation,found,nearbyBody || (wasFocused && now<quietUntil),target,nullptr,blink);
         const bool casualty=hint.action==Action::RequestEMS || hint.action==Action::Coroner;
         // Once per focused person: why Request ID and Talk are not offered.
         if(person && !hint.label && target!=lastBare && !IS_ENTITY_DEAD(target)){
@@ -150,7 +157,7 @@ struct CasualtyGuard {
             fleetSample(line);
             lastCasualty=current;
         }
-        if(casualty){
+        if(casualty && !blink.valid()){
             if(now>=quietUntil)fleetSample(person?"Field / focused casualty":"Field / tracked casualty");
             wasFocused=person;quietUntil=now+1250;
         }

@@ -76,6 +76,10 @@ struct Responders {
         ULONGLONG expires=0,nextBrake=0;
         float nearestScene=10000.f,startDistance=0;
         Phase phase=Phase::EnRoute;
+        // The player's order for this officer (orderPartner), who it is about, and when they reached them.
+        std::optional<Action> order;
+        Ped orderPerson{};
+        ULONGLONG orderUntil=0,orderReached=0;
         Assignment second{};
         Assignment handedOver{}; // second medic's patient, taken into custody before recovery was confirmed
         Ped supportTarget{};
@@ -87,6 +91,8 @@ struct Responders {
         Vector3 departPoint{},returnPoint{},lastExit{};
         unsigned exitOrders=0;
         ULONGLONG lastSighting=0;
+        unsigned stuckOrders=0; // drive orders since the car last got closer
+        bool movedUp=false;ULONGLONG nextMoveUp=0;
         ULONGLONG nextDrive=0,lastProgress=0,boardSince=0,nextSirenCheck=0;
         ULONGLONG nextBoard[2]{};
         std::vector<Ped> additionalPatients;
@@ -302,6 +308,35 @@ struct Responders {
             if(score<bestScore){bestScore=score;start=candidate;heading=directional?lane:toward;}
         }
         return bestScore<1000.f;
+    }
+    // Last resort for a unit that cannot get through: once per assignment, it is set down on a clear lane nearer the
+    // scene. Only while the player can see neither the vehicle nor that lane, and is not close to either.
+    static constexpr uint64_t placeCar=0x53E25C7ADC65CCAEull,faceCar=0xBA3B9AE430D463F9ull,sphereVisible=0x05D67639D16BE4A0ull;
+    static constexpr float unseenRange=35.f;
+    static bool canMoveUp(Vehicle vehicle,Ped me){
+        return vh::runtime.exists(placeCar) && vh::runtime.exists(faceCar) && vh::runtime.exists(sphereVisible) &&
+            exists(vehicle) && !closeTo(me,vehicle,unseenRange) && !vh::invoke<bool>(sphereVisible,position(vehicle),6.f);
+    }
+    static void setDown(Vehicle vehicle,Vector3 lane,float heading){
+        // The lane point is on the road surface. Keep the vehicle's own ride height above it.
+        const auto here=position(vehicle);float floor=0;
+        lane.z+=gps::collisionFloor({here.x,here.y,here.z+1.f},floor)?std::clamp(here.z-floor,.35f,1.8f):1.f;
+        vh::invoke<void>(placeCar,vehicle,lane,TRUE,TRUE,FALSE,0.f);
+        vh::invoke<void>(faceCar,vehicle,heading);
+    }
+    bool moveUp(Unit& u,const Spec& s,Ped me,ULONGLONG now){
+        const auto here=position(u.car);
+        Vector3 lane{};float heading=0;
+        if(!canMoveUp(u.car,me) || !roadStart(u.scene,u.curb,lane,heading,true) || distance(lane,position(me))<unseenRange ||
+           distance(lane,here)<15.f || distance(lane,u.curb)>distance(here,u.curb)+10.f)return false;
+        if(GET_ENTITY_SPEED(u.car)>1.f){BRING_VEHICLE_TO_HALT(u.car,4.f,3000,FALSE,FALSE);return true;}
+        setDown(u.car,lane,heading);
+        if(vh::runtime.exists(0x0225E7D183F9CCF4ull))vh::invoke<void>(0x0225E7D183F9CCF4ull,u.car);
+        u.movedUp=true;u.expires=(std::max)(u.expires,now+60000);
+        u.startDistance=u.nearestScene=distance(lane,u.scene);u.routeBest=10000.f;u.lastProgress=0;u.stoppedSince=now;
+        TASK_VEHICLE_DRIVE_TO_COORD(u.crew,u.car,u.curb,14.f,0,GET_ENTITY_MODEL(u.car),786468,6.f,0.f);
+        u.nextDrive=now+8000;logRoute(u,s,"stuck out of sight / moved to a clear lane",now);
+        return true;
     }
     static bool patrolRoad(Ped me,Unit& u,Vector3& start,float& heading){
         const auto officerAt=position(me);
@@ -1441,8 +1476,108 @@ struct Responders {
         if(remaining+1.f<u.bestWalk){u.bestWalk=remaining;u.lastFootProgress=now;}
         return now-u.lastFootProgress>=40000;
     }
+    // A backup officer on foot at this scene, not busy with a shooter: the one nearest the subject.
+    Unit* partner(Ped me){
+        Unit* best=nullptr;
+        const Ped by=exists(suspect)?suspect:me;
+        float nearest=1000.f;
+        for(auto& u:units){
+            if(!u.car.valid() || types[u.kind].action!=Action::RequestGround || u.phase!=Phase::Working || !sameShift(u.shiftId) ||
+               u.combatTarget.valid() || !exists(u.crew) || IS_PED_DEAD_OR_DYING(u.crew,FALSE) || !IS_PED_ON_FOOT(u.crew) ||
+               !closeTo(me,u.crew,45.f))continue;
+            const float gap=distance(position(u.crew),position(by));
+            if(gap<nearest){nearest=gap;best=&u;}
+        }
+        return best;
+    }
+    bool partnerReady(Ped me){return exists(me) && partner(me);}
+    std::wstring noPartner() const {
+        for(const auto& u:units)
+            if(u.car.valid() && types[u.kind].action==Action::RequestGround && (u.phase==Phase::EnRoute || u.phase==Phase::Parking))
+                return L"Backup is still on the way.";
+        return L"No backup officer on scene. Request patrol backup first.";
+    }
+    std::wstring orderPartner(Ped me,unsigned generation,Action action){
+        auto* u=partner(me);
+        if(!u)return noPartner();
+        if(stage!=Custody::Stopped && !otherStops.empty() && canSelectFrozen(me) && (action==Action::PartnerCuff || stage==Custody::None)){
+            // The current prisoner is done: the frozen person nearest the player is next.
+            FrozenSubject* next=nullptr;float nearest=40.f;
+            for(auto& held:otherStops)if(held.owner==me && exists(held.person) && distance(position(me),position(held.person))<nearest){
+                next=&held;nearest=distance(position(me),position(held.person));
+            }
+            if(next)selectFrozen(*next);
+        }
+        const bool cuff=action==Action::PartnerCuff;
+        if(!sameShift(generation) || !exists(suspect) || officer!=me ||
+           !(stage==Custody::Stopped || (!cuff && stage==Custody::Cuffed)))return L"Order someone to freeze first.";
+        if(!subjectOnGround(suspect) || !closeTo(me,suspect,40.f))return L"The subject is out of the officer's reach.";
+        u->order=action;u->orderPerson=suspect;u->orderUntil=GetTickCount64()+45000;u->orderReached=0;
+        u->approachTarget={};u->nextTask=0;
+        return cuff?L"Officer moving in to cuff the subject.":L"Officer moving in to search the subject.";
+    }
+    std::wstring partnerTransport(Ped me,unsigned generation){
+        auto* u=partner(me);
+        if(!u)return noPartner();
+        if(stage!=Custody::Cuffed && stage!=Custody::Dragging)return L"Take the prisoner out of the car first.";
+        if(!closeTo(me,suspect,30.f) || GET_INTERIOR_FROM_ENTITY(suspect))return L"Bring the prisoner outside, near the officer.";
+        if(custodyCarry.owns(suspect) || Escort::downed(suspect) || Escort::busy(suspect) || Escort::heldBy(me)==suspect)
+            return L"Wait for the prisoner to stand before handing them over.";
+        if(!closeTo(u->car,suspect,45.f))return L"The officer's car is too far away.";
+        if(u->patrolKit && u->patrolKit->bike())return L"This officer came on a motorcycle. Request prisoner pickup instead.";
+        if(IS_ENTITY_DEAD(u->car) || GET_ENTITY_SPEED(u->car)>1.f || !IS_VEHICLE_SEAT_FREE(u->car,-1))return L"The officer's car is not ready.";
+        auto reply=transportUnit.adopt(me,generation,u->car,u->crew);
+        if(!transportUnit.car.valid())return reply;
+        // The transport owns the officer and the car from here on.
+        signal(u->car,false);
+        u->marker.update("",{},"blip_style_mission");u->contactMarker.update("",{},"blip_style_objective");
+        *u={};
+        return reply;
+    }
+    // One step of the player's order. True while it holds the officer's next task.
+    bool carryOut(Unit& u,Ped me,ULONGLONG now){
+        if(!u.order)return false;
+        const auto p=u.orderPerson;
+        const bool cuff=*u.order==Action::PartnerCuff;
+        const auto end=[&](std::wstring said){
+            u.order.reset();u.approachTarget={};
+            if(!said.empty())reportUnit(std::move(said));
+            return false;
+        };
+        if(p!=suspect || officer!=me || !exists(p) || IS_ENTITY_DEAD(p))return end(L"Officer's order cancelled. The subject changed.");
+        if(cuff && stage==Custody::Arresting){u.nextTask=now+500;return true;} // the monitor confirms the cuffs
+        if(cuff && hasCustodyRestraint(p))return end({});
+        if(stage!=Custody::Stopped && (cuff || stage!=Custody::Cuffed))return end(L"Officer's order cancelled. The subject changed.");
+        if(now>=u.orderUntil)return end(L"Officer could not reach the subject.");
+        u.expires=(std::max)(u.expires,now+120000);
+        const auto officerAt=position(u.crew),subjectAt=position(p);
+        const float gap=distance(officerAt,subjectAt);
+        if(gap>2.f){
+            const auto step=u.approachOrder(p,gap,now,&officerAt,&subjectAt);
+            if(step==Unit::FootOrder::Blocked)return end(L"Officer could not reach the subject.");
+            if(step==Unit::FootOrder::Walk)vh::invoke<void>(approach,u.crew,p,9000,1.f,1.8f);
+            u.orderReached=0;u.nextTask=now+500;return true;
+        }
+        if(!u.orderReached){
+            u.orderReached=now;u.nextTask=now+1200;
+            TASK_TURN_PED_TO_FACE_ENTITY(u.crew,p,1500,0.f,0.f,0.f);return true;
+        }
+        if(now<u.orderReached+1200){u.nextTask=now+300;return true;}
+        if(!cuff)return end(L"Officer's search found: "+searchPerson(p));
+        if(!subjectOnGround(p) || detained(p) || grappled(p) || arrestActive(me,p))return end(L"Officer's order cancelled. The subject changed.");
+        // As the monitor's direct cuffs: the hold stays with the player, who may stand anywhere.
+        if(freezeOwnsTasks)Surrender::retain(p,false);
+        custodyClips.release();resistance.clear();
+        passengerEvents(p,true);freezeOwnsTasks=true;
+        stage=Custody::Arresting;cuffApplied=partnerCuffs=true;arrestObserved=false;retryArrestAt=lowerHandsUntil=settleUntil=0;
+        cuffAfter=GetTickCount64();deadline=cuffAfter+9000;
+        vh::invoke<void>(0x69182E8B867EFC85ull,p);
+        fleetSample("Custody / backup officer cuffs applied");
+        u.nextTask=now+500;return true;
+    }
     void work(Unit& u,Action action,Ped me) {
         if(action==Action::RequestGround) {
+            if(carryOut(u,me,GetTickCount64()))return;
             Ped watch=activeRunner();
             if(!exists(watch) || IS_PED_DEAD_OR_DYING(watch,FALSE) || hasCustodyRestraint(watch))watch={};
             // The person this unit drove to can be around a corner once parked.
@@ -2246,7 +2381,7 @@ struct Responders {
             if(curbRange+2.f<u.routeBest || !u.lastProgress){
                 // A long route is not a failed one while the car keeps closing on the curb.
                 if(s.action==Action::RequestGround && u.lastProgress)u.expires=(std::max)(u.expires,now+60000);
-                u.routeBest=curbRange;u.lastProgress=now;
+                u.routeBest=curbRange;u.lastProgress=now;u.stuckOrders=0;
             }
             // Each new curb for a moving subject restarts the route clock. A car
             // that has not moved at all is still blocked.
@@ -2257,7 +2392,13 @@ struct Responders {
             const bool medicalRoad=s.action==Action::RequestEMS && !u.forecourtRoute;
             const bool passedDropoff=passed && (!medicalRoad || u.routeBest<=12.f);
             if(curbRange>(medicalRoad?7.f:14.f) && !enteringDropoff && !passedDropoff && !(stalled && walkable)){
+                const bool lost=now-u.lastProgress>=40000; // still driving, never closer
+                if(!u.movedUp && now>=u.nextMoveUp && ((stalled && u.stuckOrders && now>=u.nextDrive) || lost)){
+                    u.nextMoveUp=now+2500;
+                    if(moveUp(u,s,me,now))return;
+                }
                 if(now>=u.nextDrive && (stalled || sceneRange>u.nearestScene+14.f)){
+                    if(stalled)++u.stuckOrders;
                     TASK_VEHICLE_DRIVE_TO_COORD(u.crew,u.car,u.curb,14.f,0,GET_ENTITY_MODEL(u.car),786468,6.f,0.f);
                     u.nextDrive=now+8000;logRoute(u,s,"drive order repeated",now);
                 }

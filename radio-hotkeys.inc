@@ -16,10 +16,15 @@ static UINT emergencyKey=VK_END; // [Keyboard] EmergencyAssist; used by dispatch
 struct PadRow { UINT chord; RowBinding row; std::wstring name; };
 static std::vector<PadRow> padRows;
 static menuInput::PadSample (*padSample)(ULONGLONG)=menuInput::sample; // tests substitute a scripted pad
-static constexpr UINT padValid=0xF3FF,padBind=XINPUT_GAMEPAD_Y,padClearMs=1000;
+static constexpr UINT padValid=0xF3FF,padBind=XINPUT_GAMEPAD_Y,padClearMs=1000,padBindMs=1000;
 struct PadCapture { bool armed; UINT chord; ULONGLONG since; };
 static PadCapture padCapture{};
 static UINT lastPadButtons=0;
+// Y held on a row: when it went down (0: not holding), and where. A stray tap must never start a binding.
+static ULONGLONG bindHold=0;
+static Page bindPage=Page::Radio;
+static size_t bindRow=0;
+static constexpr wchar_t bindHint[]=L"Keep holding Y to bind this row.";
 static bool padDrain=false; // after a pad capture, ignore the published pad until it reads neutral
 
 static bool releasedKey(UINT key){return key==VK_F7 || key==VK_F8;}
@@ -345,12 +350,16 @@ static bool handleBindingInput(UINT key,bool down) {
 }
 // Radio thread, once per focused tick (focused: the previous tick was focused too and the wheel did not
 // use this one). Captures a controller
-// chord while a binding is edited, starts binding on Y while open and queues [RadioPad] shortcuts.
+// chord while a binding is edited, starts binding on a held Y while open (a tap on the Hotkeys page) and queues [RadioPad] shortcuts.
 // Returns true when tick() must take no other action this tick.
 static bool padInput(const menuInput::PadSample& sample,ULONGLONG now,bool focused) {
     const UINT buttons=sample.connected?sample.pad.wButtons&padValid:0u;
     // A missing pad counts as all held: a chord still down at reconnect is not a fresh press.
     const UINT before=std::exchange(lastPadButtons,sample.connected?buttons:padValid);
+    if(bindHold && (!opened || !focused || buttons!=padBind || menu!=bindPage || selected!=bindRow || editingRow || editingControl)) {
+        bindHold=0;
+        if(positionNote==bindHint) positionNote.clear();
+    }
     if(editingRow || editingControl) {
         // A lost pad drops the partial chord; capture re-arms only after a neutral reading.
         if(!sample.connected){padCapture={};return true;}
@@ -370,11 +379,22 @@ static bool padInput(const menuInput::PadSample& sample,ULONGLONG now,bool focus
         }
         return true;
     }
+    if(bindHold) {
+        if(now-bindHold<padBindMs) return false;
+        bindHold=0;
+        positionNote.clear();
+        startRowEdit();
+        return editingRow || editingControl;
+    }
     const UINT fresh=focused?buttons&~before:0u;
     if(!fresh || enteringNumber || actionWheel::active()) return false;
     if(opened && buttons==padBind && std::none_of(chords.begin(),chords.end(),[](UINT c){return (c&padBind)!=0;})) {
-        startRowEdit();
-        return editingRow || editingControl;
+        if(menu==Page::Hotkeys) {
+            startRowEdit();
+            return editingRow || editingControl;
+        }
+        bindHold=now;bindPage=menu;bindRow=selected;positionNote=bindHint;
+        return false;
     }
     // Another trainer menu owns the pad while it is open.
     if(!ownsHold && page && InterlockedCompareExchange(&page->open,0,0)) return false;

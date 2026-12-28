@@ -31,6 +31,15 @@ FFR now covers all of Leonida: 17 departments, calls anywhere on the map, printe
 - **Searches.** Legal and illegal items on people, in cabins and in trunks. What is in a trunk is there before you search it.
 - **Evidence and court.** Bag items, take photos and collect dropped weapons. The court weighs what you bring and sets the sentence.
 
+**Easier to use**
+
+- **Hold Y to bind.** On a controller, a stray tap in the radio no longer starts a new binding.
+- **Dimmed rows.** Rows that cannot work yet are dimmed and say why. A row that needs a station point marks it on your map.
+- **More prompts beside you.** Search a prisoner, call EMS for an injured person and ask a passenger for ID without opening the radio.
+- **Backup officer.** Tell an officer on scene to cuff, search or drive your prisoner to jail.
+- **Stuck units.** Backup, EMS, tow trucks and the coroner first try again. If still blocked, they move closer once, only where you cannot see it.
+- **Injured people.** The EMS prompt no longer drops out when an injured person moves or is hidden for a moment.
+
 **Changed and fixed**
 
 - **No wanted level.** Police ignore you on and off duty. Story missions that need a wanted level may not progress while FFR is installed.
@@ -51,7 +60,7 @@ Test builds of these changes were played on VODKA with keyboard and mouse. The e
 - **Dispatch.** A street name with no recording is left out, and the area is named instead.
 - **EMS.** Recovery can be reported as unconfirmed for a crash patient who walks away after being treated.
 - **Store alarms.** A robbery call can be cancelled with "No clear landing outside the shop". Request another call if this happens.
-- **Offline tests.** The custody simulation still reports 360 failures that were already in 0.8.1. Most are traffic stop checks, because the simulation has no ground for a driver to park on.
+- **Offline tests.** The custody simulation still reports 360 failures that were already in 0.8.1. Most are traffic stop checks, because the simulation has no ground for a driver to park on. A new check drives whole stops on simulated ground: drivers park properly wherever there is room, but may keep driving beside a long steep bank.
 - **Uniforms and visuals.** Cop Jason and Cop Lucia remain experimental. Neck seams, cuff alignment and belt items can look wrong.
 - **Launchers.** LARP Frontier and Series S still need in-game verification.
 

@@ -51,6 +51,7 @@ bool provideRoster=false;
 unsigned nativeSirenStarts=0;
 int lampMode=0;
 bool missingExitRoad=false;
+bool carSeen=false,laneSeen=false;unsigned setDowns=0; // what the camera covers; units set down nearer the scene
 std::optional<Vector3> exitPoint;
 uint64_t* invoke() {
     std::fill(std::begin(ret),std::end(ret),0);
@@ -58,6 +59,12 @@ uint64_t* invoke() {
     if(partnerPosition && current==0x6C660BB25792A0F9ull && args[0]==partner.a){
         memcpy(ret,&*partnerPosition,sizeof(Vector3));return ret;
     }
+    if(current==0x05D67639D16BE4A0ull){
+        Vector3 at{};memcpy(&at,&args[0],sizeof at);
+        ret[0]=patrol::distance(at,padPosition)<1.f?carSeen:laneSeen;return ret;
+    }
+    if(current==R::placeCar && args[0]==car.a){memcpy(&padPosition,&args[2],sizeof(Vector3));++setDowns;return ret;}
+    if(current==R::faceCar && args[0]==car.a)return ret;
     if(medicPosition && current==0x6C660BB25792A0F9ull && args[0]==unitDriver.a){
         memcpy(ret,&*medicPosition,sizeof(Vector3));return ret;
     }
@@ -1877,6 +1884,84 @@ static void exerciseResponders() {
             expect(unit.phase==Responders::Phase::EnRoute && unit.expires==t+60500);
             service.tick(unit,backupSpec,player,t+1000);
             expect(unit.expires==t+60500);
+        }
+        for(const size_t kind:{size_t(0),size_t(2)}){
+            // Boxed in on the way. Drive orders come first; then, once and only out of sight, a clear lane nearer the scene.
+            const auto& spec=Responders::types[kind];
+            const auto stuck=[&]{
+                auto made=fresh(Responders::Phase::EnRoute,civilian);
+                made.kind=kind;if(kind==2){made.partner=partner;made.reportedContact=true;}
+                suspect=civilian;stage=Custody::Fled;followerPosition={};made.scene={};made.curb={};
+                padPosition={0,-130.f,0,0};setDowns=0;carSeen=laneSeen=false;unitCarSpeed=0;
+                service.tick(made,spec,player,t);return made;
+            };
+            auto unit=stuck();
+            service.tick(unit,spec,player,t+10500);expect(!setDowns && unit.nextDrive>t+10500);
+            unit.expires=t+20000;
+            service.tick(unit,spec,player,t+19000);
+            const float left=distance(padPosition,{});
+            expect(setDowns==1 && unit.phase==Responders::Phase::EnRoute && left>=35.f && left<130.f && unit.expires>=t+79000);
+            // Never twice.
+            service.tick(unit,spec,player,t+19500);service.tick(unit,spec,player,t+30000);service.tick(unit,spec,player,t+39000);
+            expect(setDowns==1);
+            // The player can see the car, the lane, or is right there: nothing moves.
+            for(int reason=0;reason<3;++reason){
+                unit=stuck();carSeen=reason==0;laneSeen=reason==1;
+                if(reason==2)officerPosition={0,-110.f,0,0};
+                service.tick(unit,spec,player,t+10500);service.tick(unit,spec,player,t+19000);service.tick(unit,spec,player,t+28000);
+                expect(!setDowns && distance(padPosition,{0,-130.f,0,0})<.01f);
+                officerPosition={};
+            }
+            // Driving around without getting closer: brought to a stop first, then moved.
+            unit=stuck();unitCarSpeed=9.f;const auto stops=unitHalts;
+            service.tick(unit,spec,player,t+20000);expect(!setDowns && unitHalts==stops);
+            service.tick(unit,spec,player,t+41000);expect(!setDowns && unitHalts==stops+1);
+            unitCarSpeed=0;service.tick(unit,spec,player,t+44000);expect(setDowns==1);
+            unitCarSpeed=0;carSeen=laneSeen=false;
+        }
+        {
+            // Orders for the backup officer already on scene.
+            auto& unit=service.units[0];const auto before=unit;const auto notices=sceneNotices;
+            const auto oldOwner=officer;const auto oldCompliance=compliance;const bool oldTasks=freezeOwnsTasks;
+            const auto idle=[&]{
+                unit=fresh(Responders::Phase::Working,{});unit.reportedContact=true;
+                suspect=civilian;officer=player;stage=Custody::Stopped;freezeOwnsTasks=true;compliance={};cuffs=false;
+                followerPosition={0,20.f,0,0};evidenceDesk.searched.clear();
+            };
+            const auto run=[&](ULONGLONG at){unit.nextTask=0;service.tick(unit,backupSpec,player,at);};
+            unit={};suspect=civilian;officer=player;stage=Custody::Stopped;
+            expect(!service.partnerReady(player) && service.orderPartner(player,shift,Action::PartnerCuff)==L"No backup officer on scene. Request patrol backup first.");
+            idle();unit.phase=Responders::Phase::EnRoute;
+            expect(service.orderPartner(player,shift,Action::PartnerCuff)==L"Backup is still on the way.");
+            // Cuff: walks over first, turns to them, then cuffs. The prisoner stays the player's.
+            idle();expect(service.partnerReady(player));
+            expect(service.orderPartner(player,shift,Action::PartnerCuff)==L"Officer moving in to cuff the subject.");
+            const auto walks=crewWalks;const auto now=GetTickCount64();
+            run(now);expect(crewWalks==walks+1 && stage==Custody::Stopped && !cuffs);
+            medicPosition=followerPosition;medicPosition->x+=1.2f;
+            run(now+1000);expect(stage==Custody::Stopped && unit.orderReached);
+            unit.orderReached-=1300;run(now+2500);expect(stage==Custody::Arresting && cuffApplied && suspect==civilian && officer==player);
+            // Confirmed by the usual monitor, however far away the player stands.
+            cuffs=true;monitor(player);expect(stage==Custody::Cuffed && officer==player);
+            run(now+4000);expect(!unit.order && unit.car.valid());
+            // Search the same way, once.
+            expect(service.orderPartner(player,shift,Action::PartnerSearch)==L"Officer moving in to search the subject.");
+            run(now+5000);expect(unit.order && unit.orderReached);
+            unit.orderReached-=1300;run(now+6500);
+            expect(!unit.order && evidenceDesk.before(civilian,evidence::Person) && sceneNotices.back().rfind(L"Officer's search found: ",0)==0);
+            // Already cuffed, or nobody to cuff.
+            expect(service.orderPartner(player,shift,Action::PartnerCuff)==L"Order someone to freeze first.");
+            idle();stage=Custody::None;suspect={};
+            expect(service.orderPartner(player,shift,Action::PartnerSearch)==L"Order someone to freeze first.");
+            // The subject runs, the player takes over, or the officer cannot get there: the order ends and says so.
+            idle();service.orderPartner(player,shift,Action::PartnerCuff);stage=Custody::Fled;
+            run(now);expect(!unit.order && !cuffs && sceneNotices.back()==L"Officer's order cancelled. The subject changed.");
+            idle();service.orderPartner(player,shift,Action::PartnerCuff);run(now);
+            unit.orderUntil=1;run(now+500);
+            expect(!unit.order && stage==Custody::Stopped && sceneNotices.back()==L"Officer could not reach the subject.");
+            unit=before;sceneNotices=notices;medicPosition.reset();evidenceDesk.searched.clear();
+            officer=oldOwner;compliance=oldCompliance;freezeOwnsTasks=oldTasks;cuffApplied=false;cuffs=false;suspect={};stage=Custody::None;
+            puts("Backup officer orders: cuff and search on foot, custody stays with the player, cancelled orders reported.");
         }
         {
             // Driver bails out while the officer is getting back in.

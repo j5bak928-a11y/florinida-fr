@@ -49,7 +49,7 @@ unsigned frontChecks=0,rearChecks=0,emptyDepartures=0,keepDriving=0,maskSamples=
 float visibleRadius=0;
 float occupiedRadius=0.f,spawnHeading=0.f;
 bool nearbyLaneTraffic=false;
-unsigned corrections=0;
+unsigned corrections=0,movesUp=0;bool movingUp=false; // hook corrections; stuck units moved nearer
 unsigned trafficWaits=0;
 constexpr float streetHeading=.39269908f; // halfway between 45-degree radial probes
 Vector3 markerPosition{};
@@ -356,9 +356,11 @@ uint64_t* run() {
         case 0x5ACC207E04945AEF:put(args[0]==rig.a?truckSpeed:args[0]==car.a?targetSpeed:0.f);break;
         case 0x61CD95DFD9F4170F:verify(args[0]==rig.a);++brakeOrders;break;
         case RecoveryUnit::placeRig:
+            if(movingUp){verify(get<Entity>(0)==rig && !handbrakeOn && truckSpeed<=1.f && !carrier.valid());rigAt=get<Vector3>(2);++movesUp;break;}
             verify(get<Entity>(0)==rig && handbrakeOn && truckSpeed<=.35f && !carrier.valid() && args.size()==8);
             rigAt=get<Vector3>(2);++corrections;break;
         case RecoveryUnit::faceRig:
+            if(movingUp){rigHeading=get<float>(2);break;}
             verify(get<Entity>(0)==rig && handbrakeOn && corrections && args.size()==3);
             rigHeading=get<float>(2);break;
         case PriorityScene::handbrake:verify(args[0]==rig.a);handbrakeOn=args[2]!=0;break;
@@ -400,6 +402,7 @@ uint64_t* run() {
     return cells;
 }
 void setup(Entity selected) {
+    movingUp=false;movesUp=0;
     lotProxy=lotOutside=lotRoof=false;outsideQueries=0;
     bumperOnly=false;
     carHeading=6.15f;parkAngle=0;routeModel=0;routeStyle=navOrders=reverseOrders=0;
@@ -801,6 +804,32 @@ void rotatedRecovery(){
     verify(parkOrders==2 && distance(firstBay,parkBay)>=3.f && !carrier.valid());
     u.alignUntil=1;tick(u);
     verify(!carrier.valid() && !departures && released==2 && u.phase==RecoveryUnit::Phase::Idle);
+}
+// Two reroutes failed: one move to a clear lane while nobody can see it, then the usual message.
+void movedUp(){
+    for(const auto action:{Action::Tow,Action::Flatbed,Action::Coroner}){
+        const auto item=action==Action::Coroner?body:car;
+        const auto stall=[&](RecoveryUnit& u){u.lastProgress-=13000;tick(u);};
+        const auto sent=[&](RecoveryUnit& u){
+            setup(item);surfaceOk=true;u.request(action,me,5);movingUp=true;
+            verify(u.phase==RecoveryUnit::Phase::Approach && routes==1);
+            stall(u);stall(u);verify(routes==3 && u.approachRetries==2 && !movesUp);
+        };
+        RecoveryUnit u;sent(u);
+        u.deadline=u.activeTime+5000;rigAt.x+=60.f; // off its lane, away from everything
+        const auto was=rigAt;stall(u);
+        verify(movesUp==1 && routes==4 && u.phase==RecoveryUnit::Phase::Approach && distance(was,rigAt)>=15.f);
+        verify(distance(rigAt,officerAt)>=35.f && distance(rigAt,origin)>=35.f && u.deadline-u.activeTime>=60000 && truckMarker);
+        for(int n=0;n<4 && u.phase!=RecoveryUnit::Phase::Idle;++n)stall(u);
+        verify(movesUp==1 && u.phase==RecoveryUnit::Phase::Idle && released==2);
+        // In view, or right beside the player: nothing moves and the unit stands down as before.
+        for(bool beside:{false,true}){
+            RecoveryUnit seen;sent(seen);
+            if(beside)officerAt=Responders::roadOffset(rigAt,{0,1,0},10.f);else spawnInView=true;
+            stall(seen);verify(!movesUp && seen.phase==RecoveryUnit::Phase::Idle);
+        }
+    }
+    std::puts("Stuck recovery trucks: one unseen move after two reroutes, never in view or beside the player.");
 }
 void missedTurn(){
     for(int scenario=0;scenario<3;++scenario){
@@ -1478,7 +1507,7 @@ void braking() {
 int main() {
     try {
         recovery_test::marketDoor();
-        recovery_test::missedTurn();
+        recovery_test::missedTurn();recovery_test::movedUp();
         recovery_test::fieldTow();
         recovery_test::frontPickup();recovery_test::noseFirstTurn();recovery_test::rearApproach();recovery_test::vanBeyondBay();recovery_test::openRoad();recovery_test::blockedNose();recovery_test::stalledParking();
         recovery_test::serviceCars();recovery_test::countyVan();recovery_test::serviceBody();

@@ -88,7 +88,7 @@ static void exerciseK9Radio(){
     const auto pad=[](UINT buttons){scriptedPad.connected=true;scriptedPad.pad.wButtons=WORD(buttons);tick();};
     constexpr UINT RB=XINPUT_GAMEPAD_RIGHT_SHOULDER,X=XINPUT_GAMEPAD_X;
     toggle(Page::Patrol);changePage(Page::K9);pick(L"Stay");
-    pad(0);pad(XINPUT_GAMEPAD_Y);pad(0);pad(RB|X);pad(0);
+    pad(0);pad(XINPUT_GAMEPAD_Y);bindHold-=padBindMs;pad(XINPUT_GAMEPAD_Y);pad(0);pad(RB|X);pad(0);
     require(!editingRow && boundChord(RowBinding{Page::K9,L"Stay"})==(RB|X));
     closeRadio();releaseHold();patrol::k9Sent.clear();
     pad(RB|X);require(!opened && patrol::k9Sent.size()==1 && patrol::k9Sent.front().first==A::K9Stay);

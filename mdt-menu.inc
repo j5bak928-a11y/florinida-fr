@@ -143,7 +143,8 @@ static void build() {
             for(size_t i=0;i<std::size(mdt::offenses);++i)
                 if(booking.charges&(1ull<<i)) plateDetails.push_back({mdt::offenses[i].label,
                     strengthOf(std::to_wstring(booking.person),i,patrol::observedCharges(bookingTarget))});
-            add(bookingAction==patrol::Action::Book?L"Confirm jail booking":L"Confirm prisoner pickup",Command::SubmitBooking);
+            add(bookingAction==patrol::Action::Book?L"Confirm jail booking":bookingAction==patrol::Action::Pickup?
+                L"Confirm prisoner pickup":L"Confirm transport by officer",Command::SubmitBooking);
             break;
         case Screen::Home:
             heading=L"MOBILE DATA TERMINAL";

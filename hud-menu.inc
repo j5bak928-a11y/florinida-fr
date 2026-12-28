@@ -449,7 +449,7 @@ static void paintMenu(HWND game) {
             rect(0,y,width,34,active?0xfff4fcff:0x191522ec);
             if(active) rect(0,y,4,34,pink);
             text(std::to_wstring(i+1),pad,y+8,13,active?ink:pink);
-            text(label,pad+24,y+6,18,active?ink:paper,active?1:0);
+            text(label,pad+24,y+6,18,active?ink:guideFor(row).why.empty()?paper:muted,active?1:0);
             if(row.tool==Tool::Navigate) text(L">",width-pad,y+6,18,active?ink:pink,1,2);
             y+=34;
         }

@@ -16,6 +16,7 @@ static void exerciseControllerBindings(){
     chords[MarkTowKey]=0x0280;chords[Radial]=0x0140;
     const auto pad=[](UINT buttons){scriptedPad.connected=true;scriptedPad.pad.wButtons=WORD(buttons);tick();};
     const auto holdY=[&]{pad(Y);padCapture.since-=padClearMs;pad(Y);}; // held past the clear threshold
+    const auto holdBind=[&]{pad(Y);require(!editingRow);bindHold-=padBindMs;pad(Y);}; // any page but Hotkeys starts binding on a hold
     const auto press=[](UINT vk){require(editKey(vk,true));require(editKey(vk,false));};
     auto pick=[](const wchar_t* label){
         const auto& options=choices(state);
@@ -28,8 +29,19 @@ static void exerciseControllerBindings(){
     patrol::captureActions=true;patrol::capturedAction.reset();keyEvents.clear();
     pad(0);
 
-    // Y on a row starts binding; the Y that opened the editor is never captured.
-    pick(L"Fire department");pad(Y);require(editingRow && sameRow(*editingRow,fireRow) && !editingControl);
+    // A tap of Y on a row only says how to bind it. Letting go early leaves no trace.
+    pick(L"Fire department");pad(Y);
+    require(!editingRow && positionNote==L"Keep holding Y to bind this row.");
+    bindHold-=padBindMs-100;pad(Y);require(!editingRow);
+    pad(0);require(!editingRow && positionNote.empty());
+    // Y with another button, or already down when the radio opened, never starts it.
+    pad(Y);pad(Y|LB);pad(Y);require(!bindHold);pad(Y);require(!editingRow);pad(0);
+    closeRadio();releaseHold();pad(Y);toggle(Page::Requests);pad(Y);require(!bindHold && !editingRow);pad(0);
+    pick(L"Fire department");positionNote.clear();
+    // Moving to another row while holding starts again.
+    pad(Y);bindHold-=padBindMs;++selected;pad(Y);require(!editingRow);pad(0);
+    // Y held on a row starts binding; the Y that opened the editor is never captured.
+    pick(L"Fire department");holdBind();require(editingRow && sameRow(*editingRow,fireRow) && !editingControl);
     pad(Y);pad(Y);require(editingRow && !padCapture.armed && !padCapture.chord);
     pad(0);pad(LB);pad(LB|A);require(editingRow && positionNote==L"Release to bind LB + A.");
     pad(0);require(!editingRow && boundChord(fireRow)==(LB|A) && !patrol::capturedAction);
@@ -112,7 +124,7 @@ static void exerciseControllerBindings(){
     phoneRequested=true;pad(LB|A);require(!opened && !patrol::capturedAction);pad(0);phoneRequested=false;
 
     // Conflicts: equal, nested either way, hardcoded D-pad, navigation, stick-click toggles, Phone back.
-    toggle(Page::Traffic);pick(L"Radio plate check");pad(Y);pad(0);require(editingRow && sameRow(*editingRow,plateRow));
+    toggle(Page::Traffic);pick(L"Radio plate check");holdBind();pad(0);require(editingRow && sameRow(*editingRow,plateRow));
     for(UINT taken:{LB|A,LB,LB|A|X,Left_,Up_|A,UINT(XINPUT_GAMEPAD_LEFT_THUMB),XINPUT_GAMEPAD_B|X}){
         pad(taken);pad(0);require(editingRow && refused() && !boundChord(plateRow));
     }
@@ -125,26 +137,27 @@ static void exerciseControllerBindings(){
 
     // Y tapped cancels; Y held clears the controller binding only.
     toggle(Page::Requests);pick(L"Fire department");
-    pad(Y);pad(0);pad(Y);require(positionNote.rfind(L"Release to cancel",0)==0);
+    holdBind();pad(0);pad(Y);require(positionNote.rfind(L"Release to cancel",0)==0);
     pad(0);require(!editingRow && positionNote==L"Binding cancelled." && boundChord(fireRow)==(LB|A));
-    pad(Y);pad(0);holdY();require(positionNote==L"Release to clear the controller binding.");
+    holdBind();pad(0);holdY();require(positionNote==L"Release to clear the controller binding.");
     pad(0);require(!editingRow && !boundChord(fireRow) && positionNote==L"Controller binding cleared.");
     require(!GetPrivateProfileStringW(L"RadioPad",L"0x1100",L"",saved,384,file));
     // A pad-started edit still takes a key; key and pad bindings stay independent.
-    pad(Y);pad(0);press(VK_F9);require(rowBindings[VK_F9] && sameRow(*rowBindings[VK_F9],fireRow) && !boundChord(fireRow));
+    holdBind();pad(0);press(VK_F9);require(rowBindings[VK_F9] && sameRow(*rowBindings[VK_F9],fireRow) && !boundChord(fireRow));
     press(VK_F3);press(VK_DELETE);require(!rowBindings[VK_F9]);
     // Losing the pad drops a partial chord; a reconnect with buttons held waits for neutral again.
-    pad(Y);pad(0);pad(LB);scriptedPad.connected=false;tick();
+    holdBind();pad(0);pad(LB);scriptedPad.connected=false;tick();
     require(editingRow && !padCapture.armed && !padCapture.chord);
     pad(LB|A);pad(0);require(editingRow && !boundChord(fireRow));
     press(VK_ESCAPE);require(!editingRow);
     // Y is not a bind button while a control already uses it.
-    chords[QuickSeat]=Y;pad(Y);require(!editingRow);pad(0);chords[QuickSeat]=0;
+    chords[QuickSeat]=Y;pad(Y);require(!bindHold && !editingRow);pad(0);chords[QuickSeat]=0;
 
     // Hotkeys: readable controller column, pad-only rows listed and editable.
     changePage(Page::Hotkeys);keys[Radial]=radialDefault;
     pick((L"Action wheel  /  "+keyLabel('Y')+L"  /  LB + Left stick click").c_str());
-    pick(L"Radio plate check  /  Unbound  /  RB + A");activate();
+    // Rebinding is what this page is for: a tap is enough.
+    pick(L"Radio plate check  /  Unbound  /  RB + A");pad(0);pad(Y);
     require(editingRow && sameRow(*editingRow,plateRow));
     pad(0);holdY();pad(0);require(!editingRow && !boundChord(plateRow));
     // Physical F3 on the live Action wheel row takes a chord; a hand-edited [Keyboard] Radial stays as written.
@@ -174,7 +187,7 @@ static void exerciseControllerBindings(){
         for(size_t row=patrol::lightPresetCount;row<choices(state).size();++row){
             selected=row;positionNote.clear();press(VK_F3);
             require(!editingRow && positionNote==L"Settings rows cannot be bound.");
-            positionNote.clear();pad(Y);require(!editingRow && positionNote==L"Settings rows cannot be bound.");pad(0);
+            positionNote.clear();holdBind();require(!editingRow && positionNote==L"Settings rows cannot be bound.");pad(0);
         }
         selected=hotkeyRow;positionNote.clear();
     }

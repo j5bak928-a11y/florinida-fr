@@ -47,6 +47,8 @@ static std::optional<bool> bookingForTest; // one confirmed intake, taken like t
 static std::optional<bool> mockTakeBooking(){
     return bookingForTest?std::exchange(bookingForTest,std::nullopt):takeBooking();
 }
+static RowGuide (*guideForTest)(Action)=nullptr;
+static RowGuide mockRowGuide(Action action,std::optional<gps::Position> here){return guideForTest?guideForTest(action):rowGuide(action,here);}
 static unsigned lastHandheld=99;
 static void captureHandheld(unsigned wanted){lastHandheld=wanted;setHandheld(wanted);}
 static bool lastMdc=false;
@@ -70,8 +72,12 @@ static RECT testClient{0,0,2560,1440};
 static BOOL testClientRect(HWND,RECT* rect){*rect=testClient;return TRUE;}
 namespace gps {
 static std::optional<Position> stationRequest;
+static std::optional<Point> placed,testPin; // a station route the radio asked for; the player's own waypoint
+static std::optional<Result> placeResult;
+static std::optional<Point> pinFromTest(){return testPin?testPin:activePin();}
 static Result requestFromRadio(HWND window,Point destination,Action action,float z=0) {
     if(action==Action::ToCoords) stationRequest=Position{destination.x,destination.y,z};
+    if(action==Action::Place && placeResult) {placed=destination;return *placeResult;}
     return request(window,destination,action,z);
 }
 }
@@ -83,6 +89,8 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define send sendFromRadio
 #define conversation readRadioConversation
 #define request requestFromRadio
+#define activePin pinFromTest
+#define rowGuide mockRowGuide
 #define canToggleRadar testRadarSeat
 #define issuedDriver testIssuedDriver
 #define playerOnFoot testPlayerOnFoot
@@ -113,6 +121,8 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #undef playerOnFoot
 #undef readyStanceAvailable
 #undef request
+#undef activePin
+#undef rowGuide
 #undef conversation
 #undef send
 
@@ -130,6 +140,7 @@ static void selectStationTeleport() {
 #include "license.inc"
 
 static std::vector<std::wstring> drawn;
+static std::vector<uint32_t> drawnColours;
 static float minX,minY,maxX,maxY;
 static unsigned photoRequests=0;
 static void captureBounds(float x,float y,float w,float h) {
@@ -140,7 +151,7 @@ static HudApi captureHud{
     [](float x,float y,float w,float h,uint32_t){
         captureBounds(x,y,w,h);
     },
-    [](const wchar_t* value,float,float,float,uint32_t,int,int){drawn.emplace_back(value);},
+    [](const wchar_t* value,float,float,float,uint32_t colour,int,int){drawn.emplace_back(value);drawnColours.push_back(colour);},
     []{},[]{},captureBounds,captureBounds,
     [](uint64_t,float x,float y,float w,float h,float,float,float,float){++photoRequests;captureBounds(x,y,w,h);},
     captureBounds
@@ -163,6 +174,7 @@ static void expectRow(const wchar_t* label) {
 #include "dispatch-settings.inc"
 #include "radio-hotkeys.inc"
 #include "controller-bindings.inc"
+#include "row-guide-radio.inc"
 #include "radial-direction.inc"
 #include "radio-radial.inc"
 #include "k9-wheel.inc"
@@ -1426,6 +1438,7 @@ int main(int argc,char** argv) {
         exerciseTicket();
         exerciseRadioHotkeys();
         exerciseControllerBindings();
+        exerciseRowGuide();
         exerciseRadialDirection();
         exerciseRadioRadial();
         exerciseK9Wheel();

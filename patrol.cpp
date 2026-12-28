@@ -98,6 +98,9 @@ ULONGLONG nativeTalkAt=0;
 bool dutyPromptAllowed=false; // off duty: the radio is closed and "Go on duty" may show
 FieldHint walkUpPress{};      // last walk-up press for a radio page, for takeWalkUp
 ULONGLONG walkUpPressAt=0;
+// Someone under an order; someone cuffed; someone ordered but not cuffed; a backup officer free to take orders.
+struct CustodyView { unsigned generation=0; bool any=false,held=false,loose=false,partner=false; };
+CustodyView custodyView; // under gate, published with each field sample
 FieldHint grantedTow{};
 bool fieldHintTalkable=false; // gate: the current RequestEMS hint's person can talk (H).
 std::wstring message;
@@ -243,6 +246,7 @@ Ped reportedPerson{}; // of a suspicious person call: more likely to carry somet
 std::array<bool,dispatchSites::maxActors> brokeFree{};
 ULONGLONG deadline=0;
 bool cuffApplied=false,cuffFlagSet=false;
+bool partnerCuffs=false; // this arrest is a backup officer's: the player may stand anywhere
 ULONGLONG cuffAfter=0;
 Ped highlighted{};
 Ped idSubject{};
@@ -431,7 +435,7 @@ bool holdForEms(Ped person,bool sceneSuspect) {
     return true;
 }
 void reset() {
-    cuffKeyDuringArrest={};cuffKeyAt=0;
+    cuffKeyDuringArrest={};cuffKeyAt=0;partnerCuffs=false;
     playerEscort.forget();
     cuffProp.clear(suspect);
     // Transport now owns and frees this passenger. An EMS hold left from a
@@ -1117,7 +1121,11 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
             return L"An arrest is already in progress.";
         leaveStopHold(p);suspect=p; officer=me; stage=Custody::Stopped;
     }
-    if(!exists(suspect)) { reset(); return L"No subject. Issue a freeze order first."; }
+    if(!exists(suspect)) {
+        reset();
+        return action==Action::Release?L"Nobody is under your orders.":action==Action::Search?
+            L"Order someone to freeze first, then search them.":L"Cuff someone first.";
+    }
     if(action==Action::Release) {
         const bool restrained=hasCustodyRestraint(suspect);
         release();
@@ -1147,7 +1155,7 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         const bool scriptedHands=CustodyClips::isHands(custodyClips.dict) &&
             custodyClips.subject==suspect && custodyClips.second!=0;
         custodyClips.release();
-        arrestObserved=false;retryArrestAt=0;
+        arrestObserved=partnerCuffs=false;retryArrestAt=0;
         if(freezeOwnsTasks || surrenderMask){
             bool held=freezeOwnsTasks;
             for(size_t i=0;i<incidentPeds.size();++i)
@@ -1705,7 +1713,7 @@ void monitor(Ped me) {
         // A completed prone cuff already gave the officer their controls back: walking off, or into a car,
         // must not cancel its one confirmation retry.
         else if(now<cuffAfter || !subjectOnGround(suspect) ||
-                (!(cuffApplied && cuffedHold.fromFloor) && (!closeTo(me,suspect,2.5f) || !IS_PED_ON_FOOT(me)))) return;
+                (!(cuffApplied && (cuffedHold.fromFloor || partnerCuffs)) && (!closeTo(me,suspect,2.5f) || !IS_PED_ON_FOOT(me)))) return;
         else if(!cuffApplied) {
             if(taskRunning(suspect,106))return;
             custodyClips.release();
@@ -3062,6 +3070,7 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
             if(shift==r.shift && recoveryUnit.markedShift==shift)confirmedTowMark=recoveryUnit.marked;
             return response;
         }
+        case Action::PartnerCuff: case Action::PartnerSearch: return responders.orderPartner(me,r.shift,r.action);
         case Action::TakeBags: return evidenceDesk.takeBags(me,GetTickCount64());
         case Action::CollectEvidence: return evidenceDesk.collect(me,GetTickCount64());
         case Action::Photograph: return evidenceDesk.photograph(me,GetTickCount64());
@@ -3146,8 +3155,8 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         if(site!=Jail && !sites[site].set) return std::wstring(siteNames[site])+L" location is unset in Florinida FR-station.ini.";
         if(!nearSite(site,position(me))) return std::wstring(L"Go to the ")+siteNames[site]+L" point.";
     }
-    if(r.action==Action::Pickup || r.action==Action::Book) {
-        if(r.action==Action::Pickup && transportUnit.car.valid())
+    if(r.action==Action::Pickup || r.action==Action::Book || r.action==Action::PartnerTransport) {
+        if(r.action!=Action::Book && transportUnit.car.valid())
             return pickupPassenger.valid()?L"Transport is taking a prisoner to intake.":L"Transport already assigned. Meet the car at the curb.";
         if(!r.target.valid() || (r.target!=suspect && !selectPrisoner(r.target,me)) || !hasCustodyRestraint(suspect)) return L"Booking subject changed. Select the prisoner again.";
         if(r.form.person<=0 || !r.form.charges || (r.form.charges&~mdt::criminalCharges()) ||
@@ -3155,6 +3164,7 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
             return L"Select at least one criminal charge.";
         if(currentIntake.filed && (currentIntake.form.person!=r.form.person || currentIntake.form.charges!=r.form.charges)) return L"Charges already filed. Retry the original booking.";
         if(!currentIntake.filed) currentIntake.form=r.form;
+        if(r.action==Action::PartnerTransport)return responders.partnerTransport(me,r.shift);
         if(r.action==Action::Pickup){
             auto reply=transportUnit.request(me,r.shift,appearanceReady);
             noteServiceDispatch(Action::Pickup,r.shift,reply);
@@ -3541,10 +3551,14 @@ void run() {
                 bool talkable=false;
                 try{talkable=talkableCasualty(me,hint,now,generation);}
                 catch(const vh::Missing&){talkable=false;}
+                CustodyView view{generation,stage!=Custody::None || !waitingPrisoners.empty() || !otherStops.empty(),
+                    stage==Custody::Cuffed || stage==Custody::Dragging || stage==Custody::Seated || !waitingPrisoners.empty(),
+                    stage==Custody::Stopped || !otherStops.empty()};
+                try{view.partner=responders.partnerReady(me);}catch(const vh::Missing&){}
                 WheelState wheel{generation};
                 try{if(now.duty)wheel=wheelSnapshot(me,generation,plateAhead);}catch(const vh::Missing&){wheel={generation};}
                 std::lock_guard<std::mutex> lock(gate);towHintCar=found;towHintShift=generation;currentFieldHint=hint;
-                fieldHintTalkable=talkable;wheelState=wheel;
+                fieldHintTalkable=talkable;wheelState=wheel;custodyView=view;
                 if(generation==shift)radarDriver=driverCar;
             }
             // Same focus entity as the ID hint on a sample tick; otherwise every 60 ms as before.
@@ -3569,6 +3583,10 @@ void run() {
                     worldTarget=walkUp;choices={};
                 }
             }
+            if(!worldTarget.walkUp && worldTarget.generation==generation)try{
+                const auto beside=fieldWalkUp(me,worldTarget,choices);
+                if(beside.label)worldTarget=beside;
+            }catch(const vh::Missing&){}
             if(worldTarget.walkUp)focusActions.clear(); // no row kept through a blink beside it
             // 0.7.0 Test 7 (00:40:40, 00:40:55): B45525E9 registered and the stack gained Talk on R (no H;
             // Test 6's two-row stack had none). The row stays for the person H would talk to now (talkFocus
@@ -4073,7 +4091,7 @@ Ped bookingSubject() {
 }
 std::wstring submitBooking(Action action,Ped subject,BookingForm form) {
     std::lock_guard<std::mutex> lock(gate);
-    if(action!=Action::Book && action!=Action::Pickup) return L"Invalid intake action.";
+    if(action!=Action::Book && action!=Action::Pickup && action!=Action::PartnerTransport) return L"Invalid intake action.";
     if(!desired.duty || !online || idShift!=shift || !subject.valid() ||
        (subject!=intakeSubject && std::find(intakeCandidates.begin(),intakeCandidates.end(),subject)==intakeCandidates.end())) return L"Booking subject changed. Select the prisoner again.";
     if(busy) return L"Finish the current patrol action first.";
@@ -4212,6 +4230,45 @@ std::wstring result() {
     auto next=std::move(sceneNotices.front());
     sceneNotices.pop_front();
     return next;
+}
+RowGuide rowGuide(Action action,std::optional<gps::Position> here){
+    CustodyView view;
+    {
+        std::lock_guard<std::mutex> lock(gate);
+        if(!desired.duty)return {};
+        view=custodyView.generation==shift?custodyView:CustodyView{shift,true,true,true,true};
+    }
+    Site site=SiteCount;
+    const wchar_t* place=nullptr;
+    switch(action){
+        case Action::Search:return {view.any?L"":L"Order someone to freeze first, then search them."};
+        case Action::Release:return {view.any?L"":L"Nobody is under your orders."};
+        case Action::Drag: case Action::Seat: case Action::Pickup:return {view.held?L"":L"Cuff someone first."};
+        case Action::PartnerCuff: case Action::PartnerSearch: case Action::PartnerTransport:
+            if(!view.partner)return {L"Request patrol backup first."};
+            if(action==Action::PartnerTransport)return {view.held?L"":L"Cuff someone first."};
+            return {(action==Action::PartnerCuff?view.loose:view.any)?L"":L"Order someone to freeze first."};
+        case Action::Book:
+            if(!view.held)return {L"Cuff someone first."};
+            site=Jail;place=L"jail intake";break;
+        case Action::Spawn:site=MotorPool;place=L"motor pool";break;
+        case Action::Issue:site=Armory;place=L"armory";break;
+        case Action::Wear:site=Locker;place=L"locker";break;
+        case Action::NextLivery: case Action::Livery: case Action::LightBar: case Action::Paint: case Action::Equipment:
+        case Action::SaveWheels: case Action::CycleWheels:site=Workshop;place=L"workshop";break;
+        default:return {};
+    }
+    if(!here || (site!=Jail && !sites[site].set))return {}; // act() names an unset point
+    const Vector3 at{here->x,here->y,here->z,0};
+    if(nearSite(site,at))return {};
+    const auto to=site==Jail?jailNear(at):Vector3{sites[site].p.x,sites[site].p.y,sites[site].p.z,0};
+    const float gap=distance(at,to);
+    static constexpr const wchar_t* compass[]{L"north",L"northeast",L"east",L"southeast",L"south",L"southwest",L"west",L"northwest"};
+    const int octant=(int(std::lround(std::atan2(to.x-at.x,to.y-at.y)/.785398163f))+8)%8;
+    wchar_t text[96];
+    if(gap<1000.f)swprintf_s(text,L"The %s is %ld m %s.",place,gap<100.f?std::lround(gap):std::lround(gap/10.f)*10,compass[octant]);
+    else swprintf_s(text,L"The %s is %.1f km %s.",place,gap/1000.f,compass[octant]);
+    return {text,gps::Position{to.x,to.y,to.z}};
 }
 bool atMotorPool(gps::Position p) { return nearSite(MotorPool,{p.x,p.y,p.z,0}); }
 bool gasServiceAvailable(){std::lock_guard<std::mutex> lock(gate);return desired.duty && online && arrowGas.eligible.valid();}

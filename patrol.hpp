@@ -36,7 +36,9 @@ enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear,
     // 0.8.2: hold the fastest car on the radar, with its plate. Appended likewise.
     LockRadar,
     // Walk-up prompt at a station point; FieldHint::key is the Site. The radio opens its page. Appended likewise.
-    StationPoint };
+    StationPoint,
+    // Orders for a backup officer already on scene. PartnerTransport is sent through submitBooking(). Appended likewise.
+    PartnerCuff, PartnerSearch, PartnerTransport };
 // 0.7.0 Test #5: VIbrant FR presets, key n = presets36[n-1] in vibrant/preset_pack.hpp.
 inline constexpr const wchar_t* lightPresets[]{L"W Split",L"Crossfire",L"W Double",L"W SigAlert",L"W Comet",L"W Action",
     L"FS Double 80",L"FS Double120",L"FS Triple90",L"FS Quad75",L"FS Legend",L"Amber Sweep",L"DVI Sync",L"DVI Ultra 12",L"DVI Ultra"};
@@ -86,6 +88,9 @@ void allowFieldInteractions(bool allowed,bool nativeTow=false,bool talkKey=false
 FieldHint takeNativeTalk();
 // A walk-up press that opens a radio page (StationPoint, Book), taken once by the radio within one second.
 FieldHint takeWalkUp();
+// Why a radio row cannot work yet, or empty. go: the station point it needs, once that is out of reach.
+struct RowGuide { std::wstring why; std::optional<gps::Position> go{}; };
+RowGuide rowGuide(Action action,std::optional<gps::Position> here);
 // Cosmetic prop while the menu is open: 0 none, 1 radio (walkie), 2 MDT (tablet).
 void setHandheld(unsigned wanted);
 FieldHint fieldHint();

@@ -53,7 +53,8 @@ FieldHint walkUpTarget(Ped me,unsigned generation,bool duty){
             }
         }
         if(const auto stopped=frozenInReach(me);stopped.valid())return person(Action::Cuff,stopped);
-        if(const auto prisoner=wheelPrisoner(me);prisoner.valid())return person(Action::Drag,prisoner);
+        if(const auto prisoner=wheelPrisoner(me);prisoner.valid())
+            return person(evidenceDesk.before(prisoner,evidence::Person)?Action::Drag:Action::Search,prisoner); // one search, then the escort
         if(evidenceDesk.job(me)==Action::TakeBags){
             const auto car=evidenceDesk.ownTrunk(me);
             Vector3 lo{},hi{};
@@ -74,7 +75,7 @@ FieldHint walkUpTarget(Ped me,unsigned generation,bool duty){
 bool walkUpWins(const FieldHint& walk,const FieldHint& field){
     switch(walk.action){
         case Action::Seat: case Action::Book:return true;
-        case Action::Cuff: case Action::Drag:return field.action!=Action::RequestEMS && field.action!=Action::Coroner;
+        case Action::Cuff: case Action::Drag: case Action::Search:return field.action!=Action::RequestEMS && field.action!=Action::Coroner;
         case Action::CollectEvidence:
             if(!evidenceDesk.bags && field.label)return false; // pressing it could only say to fetch bags
             [[fallthrough]];
@@ -83,12 +84,24 @@ bool walkUpWins(const FieldHint& walk,const FieldHint& field){
         default:return false;
     }
 }
+// Script fiber only: what the field sample already offers, as the same native prompt once beside the person. A casualty,
+// or a passenger at the stopped car's window. While focus rows show, those come first.
+FieldHint fieldWalkUp(Ped me,const FieldHint& field,const TargetPrompt& rows){
+    if(!field.label || field.native || field.walkUp || rows.mask || !IS_PED_ON_FOOT(me))return {};
+    if(field.action!=Action::RequestEMS && !(field.action==Action::AskID && field.car.valid()))return {};
+    if(!closeTo(me,field.ped,3.f) || (field.action==Action::AskID && fieldTarget().valid()))return {}; // aimed at: Request ID and Talk rows
+    auto h=field;
+    h.native=h.walkUp=true;
+    return h;
+}
 // The press as an ordinary request, rechecked by its handler. Nothing for Book and station points: the radio opens their page.
 std::optional<Request> walkUpRequest(const FieldHint& press){
     Request r{press.action,0,press.generation};
     switch(press.action){
         case Action::Cuff:r.target=press.ped;r.aimed=r.fromFocus=true;return r;
-        case Action::Drag:r.target=press.ped;r.aimed=r.fromWheel=true;return r; // the wheel's Escort needs no aim either
+        case Action::Drag: case Action::Search:r.target=press.ped;r.aimed=r.fromWheel=true;return r; // the wheel's own need no aim either
+        case Action::AskID:r.target=press.ped;r.fromWheel=true;return r; // askID() checks the window again
+        case Action::RequestEMS:r.target=press.ped;return r;
         case Action::Seat:r.target=press.ped;r.doorCar=press.car;r.key=press.key;r.aimed=true;return r;
         case Action::TakeBags: case Action::Photograph: case Action::CollectEvidence:return r;
         default:return std::nullopt;

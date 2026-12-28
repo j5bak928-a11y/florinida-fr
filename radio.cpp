@@ -246,7 +246,9 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
     }
     static const std::vector<Choice> custody{action(L"Cuff subject",A::Cuff),action(L"Search stopped subject",A::Search),
         action(L"Walking escort",A::Drag),action(L"Put in car",A::Seat),action(L"Request prisoner pickup",A::Pickup),
-        action(L"Book at jail intake",A::Book),action(L"Release subject",A::Release)};
+        action(L"Book at jail intake",A::Book),action(L"Release subject",A::Release),
+        action(L"Backup officer: cuff",A::PartnerCuff),action(L"Backup officer: search",A::PartnerSearch),
+        action(L"Backup officer: take to jail",A::PartnerTransport)};
     static const std::vector<Choice> facilities{link(L"Vehicle motor pool",Page::Fleet),link(L"Vehicle workshop",Page::Workshop),link(L"Armory",Page::Armory),link(L"Locker",Page::Locker)};
     if(menu==Page::Custody) return custody;
     if(menu==Page::StationServices) return facilities;
@@ -405,10 +407,19 @@ static const wchar_t* title() {
     }
 }
 static std::wstring positionNote;
+static std::optional<gps::Position> officerAt; // refreshed with the station points, four times a second
+static patrol::RowGuide guideFor(const Choice& row){
+    return row.tool==Tool::PatrolAction?patrol::rowGuide(patrol::Action(row.arg),officerAt):patrol::RowGuide{};
+}
 static const wchar_t* detail() {
-    if(menu==Page::Hotkeys && positionNote.empty()) return L"Choose a control to rebind by key or controller. F3 or Y binds any radio row. F2 cycles patterns in Emergency lighting.";
+    if(menu==Page::Hotkeys && positionNote.empty()) return L"Choose a control to rebind by key or controller. F3 or holding Y binds any radio row. F2 cycles patterns in Emergency lighting.";
     if(menu==Page::Dialogue && (patrol::conversation().subject.valid() || positionNote.empty())) return conversationMenu::detail();
     if(!positionNote.empty()) return positionNote.c_str();
+    if(const auto& rows=choices(state);selected<rows.size()) {
+        static std::wstring why;
+        why=guideFor(rows[selected]).why;
+        if(!why.empty()) return why.c_str();
+    }
     if(menu==Page::K9) {
         static std::wstring k9Text; // the backend's live status line
         k9Text=patrol::k9Status().text;
@@ -1006,6 +1017,36 @@ static void travel(gps::Action action,gps::Position p={}) {
     positionNote=moving?L"Teleporting...":gps::description(gpsStatus);
     if(!moving) gpsStatus=gps::Result::Idle;
 }
+// A station row out of reach: say where, and put the route on the map unless a call or the player's own
+// waypoint has it. guidePin is the route set here last, which the next one may replace.
+static bool guiding=false;
+static std::wstring guideText;
+static std::optional<gps::Point> guidePin;
+static void sayGuide(const wchar_t* more) {
+    const auto line=guideText+more;
+    if(opened) positionNote=line; else inform(line.c_str());
+}
+static void finishGuide(gps::Result result) {
+    guiding=false;
+    gpsStatus=gps::Result::Idle;
+    if(result!=gps::Result::Set) guidePin.reset();
+    sayGuide(result==gps::Result::Set?L" Route set on your map.":L" The route could not be set. Select the row again.");
+}
+static void startGuide(const patrol::RowGuide& guide) {
+    guideText=guide.why;
+    const gps::Point to{guide.go->x,guide.go->y};
+    const auto at=[](const std::optional<gps::Point>& pin,gps::Point p){return pin && std::hypot(pin->x-p.x,pin->y-p.y)<2.f;};
+    if(assignedWaypoint || state>=State::Offer) {sayGuide(L" Your call keeps the map route.");return;}
+    if(const auto pin=gps::activePin()) {
+        if(at(pin,to)) {sayGuide(L" Route set on your map.");return;}
+        if(!at(guidePin,*pin)) {sayGuide(L" Clear your own waypoint for a route.");return;}
+    }
+    guidePin=to;
+    gpsStatus=gps::request(GetForegroundWindow(),to,gps::Action::Place,guide.go->z);
+    guiding=gpsStatus==gps::Result::Waiting;
+    if(guiding) sayGuide(L"");
+    else finishGuide(gpsStatus);
+}
 // [Callouts] in Florinida FR.ini. Applies to automatic and random offers only.
 static constexpr std::pair<Incident,const wchar_t*> calloutKeys[]{
     {Incident::Shooting,L"ShotsFired"},{Incident::Pursuit,L"StolenCar"},{Incident::StoreAlarm,L"RobberyInProgress"},
@@ -1335,7 +1376,9 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
                 terminal::requestLicense();
                 return;
             }
-            if(patrol::Action(item.arg)==patrol::Action::Book || patrol::Action(item.arg)==patrol::Action::Pickup) {
+            if(const auto guide=guideFor(item);guide.go) {startGuide(guide);return;}
+            if(patrol::Action(item.arg)==patrol::Action::Book || patrol::Action(item.arg)==patrol::Action::Pickup ||
+               patrol::Action(item.arg)==patrol::Action::PartnerTransport) {
                 terminal::beginBooking(patrol::Action(item.arg)); return;
             }
             if(patrol::Action(item.arg)==patrol::Action::FindNewSpot) {
@@ -1634,7 +1677,8 @@ static void tick() {
                 if(opened && menu==Page::Coordinates && gpsStatus==gps::Result::Moved) changePage(Page::Tools);
                 if(opened) positionNote=gps::description(gpsStatus);
                 gpsStatus=gps::Result::Idle;
-            } else completeDispatchGps(gpsStatus,z);
+            } else if(guiding) finishGuide(gpsStatus);
+            else completeDispatchGps(gpsStatus,z);
         }
     }
     HWND game=GetForegroundWindow();
@@ -1678,6 +1722,7 @@ static void tick() {
         gps::Position p{};
         bool inWorld=gps::playerPosition(p);
         emergencyInWorld=inWorld;
+        officerAt=inWorld?std::optional{p}:std::nullopt;
         deskSite=inWorld?patrol::deskPoint(p,state!=State::Off):std::nullopt;
         // The workshop bay is a place cars drive through: offer it only once stopped.
         static gps::Position last{};

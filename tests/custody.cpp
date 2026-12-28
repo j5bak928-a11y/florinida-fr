@@ -1228,16 +1228,37 @@ int main(){
                     auto hint=guard.sample(player,shift,found,false,1000+step*180,&focus);
                     expect(focus && *focus==aimed);
                     contextFor(player,focus);
-                    if(aimed.valid())expect(hint.action==Action::RequestEMS && hint.ped==civilian);
-                    else expect(!hint.label);
+                    // The same person, checked live again: the prompt no longer blinks with the aim.
+                    expect(hint.action==Action::RequestEMS && hint.ped==civilian && guard.lastCasualty==civilian);
                     expect(!found.valid() && nearCarReads==reads && focusReads==queries+step+1);
                 }
                 expect(guard.sample(player,shift,found,false,3500).action==Action::RequestEMS);
                 expect(guard.sample(player,shift,found,false,3680).action==Action::RequestEMS);
                 aimed=passenger;
                 expect(guard.sample(player,shift,found,false,3860).ped==passenger);
+                {
+                    // Nothing old survives a blink: healed, out of reach, another focus or the end of the grace drops it.
+                    const auto tracked=std::exchange(suspect,Ped{});const auto stood=officerPosition;
+                    const auto hurt=[&](ULONGLONG at,Ped focused){aimed=focused;return guard.sample(player,shift,found,false,at).action==Action::RequestEMS;};
+                    expect(hurt(9000,civilian) && hurt(9200,{}) && hurt(10200,{}) && !hurt(10300,{}));
+                    expect(hurt(11000,civilian));injuredFieldSubject=false;expect(!hurt(11180,{}));injuredFieldSubject=true;
+                    expect(hurt(12000,civilian));officerPosition.x-=30.f;expect(!hurt(12180,{}));officerPosition=stood;
+                    expect(hurt(13000,civilian) && !hurt(13180,passenger) && !hurt(13360,{}));
+                    // The blink grace is never renewed by itself.
+                    expect(hurt(15000,civilian));for(ULONGLONG at=15180;at<16250;at+=180)expect(hurt(at,{}));expect(!hurt(16270,{}));
+                    // Beside them, the native prompt needs no aim. With focus rows on screen those come first.
+                    aimed=civilian;const auto field=guard.sample(player,shift,found,false,17000);
+                    officerPosition=followerPosition;
+                    const auto prompt=fieldWalkUp(player,field,{});
+                    expect(prompt.action==Action::RequestEMS && prompt.ped==civilian && prompt.walkUp && prompt.native && !strcmp(WorldInteraction::walkUpLabel(prompt),"Call EMS"));
+                    const auto call=walkUpRequest(prompt);
+                    expect(call && call->action==Action::RequestEMS && call->target==civilian && !call->fromField);
+                    expect(!fieldWalkUp(player,field,{FreezePrompt,civilian,{}}).label);
+                    officerPosition.x-=4.f;expect(!fieldWalkUp(player,field,{}).label);
+                    officerPosition=stood;suspect=tracked;
+                }
                 aimed=civilian;
-                puts("Three casualty focus losses cleared stale actions, skipped vehicle scans and kept tracked EMS available.");
+                puts("Casualty focus losses keep the same person under live checks for one grace period, skip vehicle scans and keep tracked EMS available.");
             }
             injuredFieldSubject=false;deadSubject=true;
             auto priorCar=officerCar;officerCar={};
@@ -1264,6 +1285,20 @@ int main(){
             officerPosition={1.4f,1.f,0,0};aimed={};
             auto atWindow=resolveField(player,shift,car);
             expect(atWindow.action==Action::AskID && atWindow.ped==passenger && atWindow.car==car);
+            {
+                // The passenger's window gets the same native prompt as the driver's, asked for by name.
+                const auto prompt=fieldWalkUp(player,atWindow,{});
+                expect(prompt.action==Action::AskID && prompt.ped==passenger && prompt.walkUp && prompt.native && !strcmp(WorldInteraction::walkUpLabel(prompt),"Request passenger ID"));
+                const auto ask=walkUpRequest(prompt);
+                expect(ask && ask->target==passenger && ask->fromWheel && !ask->doorCar.valid() && !wheelStale(*ask));
+                act(*ask,player);const auto shownCard=takePresentedSubject();
+                expect(shownCard && shownCard->ped==passenger && shownCard->fromWorld);
+                // A stranger on the street still needs aim, and the driver's own prompt stays as it is.
+                auto other=atWindow;other.car={};expect(!fieldWalkUp(player,other,{}).label);
+                other=atWindow;other.native=true;expect(!fieldWalkUp(player,other,{}).label);
+                // Aimed at, they keep the game's own Request ID and Talk rows.
+                aimed=passenger;expect(!fieldWalkUp(player,atWindow,{}).label);aimed={};
+            }
             currentFieldHint=atWindow;online=true;sendField(atWindow);expect(pending && busy);
             officerPosition={-1.4f,1.f,0,0};
             expect(act(*pending,player).find(L"changed")!=std::wstring::npos);
@@ -1621,6 +1656,7 @@ int main(){
                 puts("Lights: ambient yield, cancellation, in-lane stop and scripted fallback passed.");
             }
 #include "traffic-stop.inc"
+#include "pull-over-drive.inc"
             testTopSpeed=59.46f;
             desired.duty=true;
             stop.start(player,4,[]{++stopRolls;return true;});
@@ -3438,6 +3474,31 @@ evidenceDesk.clear();
         alive=true; cuffs=true; aimed=civilian; suspect=civilian; officer=player; stage=Custody::Cuffed;
         interior=0; occupied=-2; acceptRoof=true; officerPosition={}; padOccupied=false;
         serviceDispatches.clear();
+        {
+            // A backup officer on scene takes the prisoner in their own car: no van, no second officer.
+            auto& unit=responders.units[0];const auto before=unit;const auto standing=officerPosition;
+            const auto routes=unitRouteCount;const auto spawnedBefore=spawnedModel;const auto intakeBefore=currentIntake;
+            BookingForm deal;deal.person=7;deal.charges=mdt::criminalCharges();deal.hearingMinutes=5;
+            const auto ask=[&]{currentIntake={};return act({Action::PartnerTransport,0,shift,civilian,false,{},deal},player,appearanceReady);};
+            unit={};expect(ask()==L"No backup officer on scene. Request patrol backup first." && !transportUnit.car.valid());
+            simulateHandoff=pickupOfficerOutside=true;unitRouteCount=1;
+            padPosition={12.f,0,0,0};pickupOfficerPosition={8.f,0,0,0};pickupPrisonerPosition={1.f,0,0,0};
+            unit.car=car;unit.crew=unitDriver;unit.shiftId=shift;unit.phase=Responders::Phase::Working;unit.expires=GetTickCount64()+60000;
+            padPosition.x=90.f;expect(ask()==L"The officer's car is too far away." && unit.car==car);
+            padPosition.x=12.f;
+            expect(ask()==L"Officer is taking the prisoner to jail in their patrol car.");
+            expect(!unit.car.valid() && transportUnit.car==car && transportUnit.driver==unitDriver && spawnedModel==spawnedBefore);
+            expect(transportUnit.handoff==PickupUnit::Handoff::Collecting && pickupSubject==civilian && stage==Custody::Cuffed);
+            expect(ask().find(L"already assigned")!=std::wstring::npos);
+            transportUnit.update(player,true,shift);expect(toPrisoner==1 && transportUnit.car.valid());
+            pickupOfficerPosition=pickupPrisonerPosition;transportUnit.update(player,true,shift);
+            expect(transportUnit.handoff!=PickupUnit::Handoff::Collecting && transportUnit.escort.active(unitDriver,civilian));
+            transportUnit.finish();expect(stage==Custody::Cuffed && suspect==civilian && cuffs);
+            unit=before;officerPosition=standing;currentIntake=intakeBefore;unitRouteCount=routes;
+            simulateHandoff=pickupOfficerOutside=attached=false;toPrisoner=toTransport=toGuard=0;escortLeader={};
+            pickupOfficerPosition=pickupPrisonerPosition=padPosition={};cuffedHold={};serviceDispatches.clear();
+            puts("Backup officer takes a prisoner to jail in the patrol car already on scene.");
+        }
 #include "transport-kit.inc"
         expect(distance(padPosition,officerPosition)<=70.f && distance(transportUnit.curb,officerPosition)<=28.f);
         expect(pickupSubject==civilian && stage==Custody::Cuffed && unitRouteCount==1);

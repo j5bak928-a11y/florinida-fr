@@ -149,6 +149,22 @@ struct PickupUnit {
         drive(curb);
         return L"Transport dispatched. Stay with the prisoner for handoff.";
     }
+    // A backup officer on scene collects the prisoner on foot for their own parked car. The rest is the van's handoff.
+    std::wstring adopt(Ped me,unsigned generation,Vehicle patrol,Ped crew) {
+        if(TransportKit::seat(patrol)<0)return L"No free passenger seat in the officer's car.";
+        car=patrol;driver=crew;
+        jailRoad=jailNear(position(me));
+        float jailHeading=0;
+        if(vh::runtime.exists(0x34DBCCABDC3002B3ull))roadAt(jailRoad,jailRoad,jailHeading,25.f);
+        if(vh::runtime.exists(blockAmbientEvents))vh::invoke<void>(blockAmbientEvents,driver,TRUE);
+        if(vh::runtime.exists(handbrake)){vh::invoke<void>(handbrake,car,TRUE);brakeHeld=true;}
+        shiftId=generation;pickupSubject=suspect;intake=currentIntake;
+        curb=entryRoad=parkedAt=position(car);
+        stopped=true;handoff=Handoff::Collecting;nextWalk=0;
+        lastUpdate=GetTickCount64();expires=lastUpdate+120000;
+        fleetSample("Pickup / backup officer collecting for their own car");
+        return L"Officer is taking the prisoner to jail in their patrol car.";
+    }
     void update(Ped me,bool duty,unsigned generation) {
         const auto wall=GetTickCount64(),gap=wall-std::exchange(lastUpdate,wall);
         if(!car.valid()) return;

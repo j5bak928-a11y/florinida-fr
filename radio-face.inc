@@ -48,15 +48,15 @@ static void paintRadioFace(float screenX) {
     const size_t first=selected>=capacity?selected-capacity+1:0;
     for(size_t i=first;i<rows.size() && i<first+capacity;++i) {
         const bool active=i==selected;
-        const bool soon=rows[i].tool==Tool::Soon;
-        rect(0,y,w,45,active?(soon?quiet:blue):white);
+        const bool soon=rows[i].tool==Tool::Soon,dim=soon || !guideFor(rows[i]).why.empty();
+        rect(0,y,w,45,active?(dim?quiet:blue):white);
         if(!active) rect(10,y+44,w-20,1,0xcbd4dcff);
         text(std::to_wstring(i+1),10,y+13,14,active?white:quiet,1);
         const float size=soon?16.f:18.f;
         const auto wrapped=wrapHud(menuRowLabel(rows[i],i),w-55,size,2);
         float lineY=y+(wrapped.size()>1?2.f:11.f);
         for(const auto& line:wrapped) {
-            text(line,32,lineY,size,active?white:soon?quiet:ink,active); lineY+=20;
+            text(line,32,lineY,size,active?white:dim?quiet:ink,active); lineY+=20;
         }
         if(rows[i].tool==Tool::Navigate) text(L">",w-11,y+11,16,active?white:blue,1,2);
         y+=45;
@@ -65,6 +65,6 @@ static void paintRadioFace(float screenX) {
     rect(0,h-35,w,35,white);
     text(L"Alt + row",10,h-26,14,quiet);
     text(L"Enter Select",w*.5f,h-26,14,blue,1,1);
-    text(menu==Page::Lighting?L"F2 Cycle":L"F3 / Y Bind",w-10,h-26,14,quiet,0,2);
+    text(menu==Page::Lighting?L"F2 Cycle":menu==Page::Hotkeys?L"F3 / Y Bind":L"F3 / Hold Y Bind",w-10,h-26,14,quiet,0,2);
 }
 

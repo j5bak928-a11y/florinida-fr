@@ -68,6 +68,10 @@ For a suspect you intend to arrest, use the person prompts or **Numpad 1** to fr
 
 Drive to **Jail intake**. Open **T → Police services → Custody and transport → Book at jail intake**. Choose the charges, read how strong each case is and confirm. For a roadside transfer, choose **Request prisoner pickup** instead and wait for **Prisoner aboard**. If another suspect remains, return to the call before filing its outcome.
 
+With patrol backup on scene, the last three rows of **Custody and transport** give the nearest officer an order: **cuff** the person you froze, **search** them, or **take to jail** in the patrol car the officer came in. The prisoner stays yours until they are in that car. An officer who came on a motorcycle cannot take a prisoner.
+
+A dimmed row in the radio cannot work yet. Highlight it to read why. If it needs a station point, selecting it marks that point on your map, unless a call or your own waypoint is already there.
+
 ### 5. End your shift
 
 Choose **Go off duty**. The notebook records your time on duty, cleared calls, completed traffic pursuits, ID checks and jail intakes. Your last eight reports remain available until your next shift. MDT cases persist across sessions.
@@ -83,7 +87,7 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | Enter, Right, left-click / A or D-pad Right | Select the highlighted row. Clicking uses the highlighted row regardless of cursor position. |
 | Left / B or D-pad Left | Back or close |
 | Hold Alt, type a row number, release Alt | Choose a numbered radio row |
-| F3 inside the radio / Y on a controller | Bind the highlighted row or Hotkeys entry. Press a key, or press and release one or more controller buttons. Esc or a tap of controller Y cancels. Delete clears the key; holding controller Y for one second clears the controller binding. Conflicting buttons are refused by name. |
+| F3 inside the radio / hold Y on a controller | Bind the highlighted row. Hold Y for one second, so a stray tap changes nothing. On the Hotkeys page a tap is enough. Press a key, or press and release one or more controller buttons. Esc or a tap of controller Y cancels. Delete clears the key; holding controller Y for one second clears the controller binding. Conflicting buttons are refused by name. |
 | Y / N while the dispatch offer is displayed | Accept / decline the offer. The radio also works. |
 | Hold Y / hold LB + left-stick click | Action wheel. Choices change on foot, on patrol, in a pursuit, at a traffic stop and with a prisoner. At jail intake, choose **Book at Jail** to open the charge form. Aim with the mouse or arrow keys (right stick or D-pad) and release to confirm. A tap or no direction does nothing; Esc (B) cancels. Movement still works while it is open. |
 | F2 while driving with radio closed and emergency lights active | Cycle supported VIbrant FR patterns on the issued unit |
@@ -91,7 +95,7 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | E at the motor pool | Choose a patrol vehicle |
 | E at Arrow Gas | Stop in the service area as the driver to repair and refuel |
 | Hold End for 1.2 seconds | Request emergency assistance |
-| The game's own prompt / F on foot | The next step beside you, without aiming: cuff someone you froze, escort, seat at a free car door, book at jail, photograph and collect evidence, take or store evidence at your trunk, and use station points. Strangers still need aim. |
+| The game's own prompt / F on foot | The next step beside you, without aiming: cuff someone you froze, escort, seat at a free car door, book at jail, photograph and collect evidence, take or store evidence at your trunk, and use station points. It also offers a first search of your prisoner, EMS for an injured person beside you and a passenger's ID. Strangers still need aim. |
 | RMB or LT/L2 | Focus a person for context actions |
 | Space / F / R at the focus prompts | Freeze or Cuff / Request ID / Talk. The game draws these prompts, so follow the key shown. |
 | H | Also starts Talk with a person who can answer, unless you have bound H to something else |
