@@ -19,6 +19,9 @@ struct CuffProp {
     // Test 10: 2 s after a good fit, plausible hands (.052-.164 m) left a ring .141-.210 m off, beyond
     // any ringLimit (<= .070). A ring that far off skips the cooldown; stability, budget, rollback stay.
     static constexpr float farRing=.100f;
+    // Hands swing on an escort: the left ring was 14-60 mm off within one walk. Only a ring beyond it is a new pose.
+    static constexpr float walkSwing=.070f;
+    static constexpr ULONGLONG probeStep=100,seatHold=2000;
     Object item{};
     int wrist=0,leftWrist=0;
     ULONGLONG checkAt=0;
@@ -120,12 +123,13 @@ struct CuffProp {
         pinRight(holder,now);
     }
     bool hiddenInSeat=false;
+    ULONGLONG closeSince=0,leftSeatAt=0; // hidden: hands plausible since, and out of the seat since
     void update(Ped holder,ULONGLONG now,bool seated=false){
         if(!item.valid() || now<checkAt)return;
         if(!owned() || !exists(holder) || !IS_ENTITY_ATTACHED_TO_ENTITY(item,holder)){
             clear(holder);note(holder,"attachment lost");return;
         }
-        checkAt=now+500;
+        checkAt=now+(measureUntil?probeStep:500);
         const auto hand=GET_WORLD_POSITION_OF_ENTITY_BONE(holder,wrist);
         const auto pivot=position(item);
         const float gap=distance(pivot,hand);
@@ -135,7 +139,12 @@ struct CuffProp {
         const float width=leftWrist?distance(hand,left):-1.f;
         // The rigid prop cannot bridge the seated pose (Test 1, wrists 318 mm apart).
         // Keep the native restraint. Hide only our prop until a plausible pose returns.
-        const bool hide=seated && leftWrist && std::abs(width-2*ringCentre)>maxSpanMismatch+poseDrift;
+        const bool wide=leftWrist && std::abs(width-2*ringCentre)>maxSpanMismatch+poseDrift;
+        // Shown again once the hands hold in the seat, or are close (at the latest after a moment) outside it.
+        if(!hiddenInSeat || wide)closeSince=0;else if(!closeSince)closeSince=now;
+        if(!hiddenInSeat || seated)leftSeatAt=0;else if(!leftSeatAt)leftSeatAt=now;
+        const bool hide=!hiddenInSeat?seated && wide:
+            seated?!closeSince || now<closeSince+seatHold:wide && now<leftSeatAt+seatHold;
         if(hide!=hiddenInSeat){
             vh::invoke<void>(show,item,hide?FALSE:TRUE);hiddenInSeat=hide;
             note(holder,hide?"seated wrist span / prop hidden":"seat pose ended / prop restored");
@@ -177,9 +186,11 @@ struct CuffProp {
             // hands 0.236 m apart with one ring 82 mm away. Refit only a pose
             // that stays plausible at one width, within a per-prop budget.
             const bool farOff=rightGap>farRing || leftGap>farRing;
-            if(fits || !possible || refits>=maxRefits || (now<settledAt+refitCooldown && !farOff)){
+            const bool swing=possible && !fits && rightGap<=walkSwing && leftGap<=walkSwing &&
+                vh::runtime.exists(0x5ACC207E04945AEFull) && GET_ENTITY_SPEED(holder)>.3f;
+            if(fits || swing || !possible || refits>=maxRefits || (now<settledAt+refitCooldown && !farOff)){
                 staleSince=0;
-                if(!fits){
+                if(!fits && !swing){
                     if(!possible)explainHeld(holder,1,mismatch>spanLimit?"span implausible":!shown?"not shown":
                                              !IS_PED_CUFFED(holder)?"not cuffed":"not on foot",width,rightGap,leftGap,mismatch,spanLimit);
                     else if(refits>=maxRefits)explainHeld(holder,2,"refit budget used",width,rightGap,leftGap,mismatch,spanLimit);

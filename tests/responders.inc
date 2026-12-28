@@ -1320,6 +1320,46 @@ static void exerciseResponders() {
                 incidentPeds=ohPeds;incidentCivilians=ohVictims;medicalScene=ohMedical;
                 trafficStop.driver=ohDriver;trafficStop.contact=ohContact;
             }
+            {
+                // The officer cuffs the patient and walks them off mid-care (session log 18:13:28-18:13:42). The medic
+                // goes along and finishes care, cuffed on foot or in the car, however far the call's first spot is.
+                static decltype(vh::runtime.call) epCall;static unsigned epWalks;
+                epCall=vh::runtime.call;epWalks=0;
+                vh::runtime.call=[]()->uint64_t*{
+                    if(current==Responders::approach && args[0]==unitDriver.a && args[2]==civilian.a)++epWalks;
+                    return epCall();
+                };
+                mission=false;ohFound({});
+                suspect=civilian;officer=player;stage=Custody::Dragging;cuffs=true;prone=dying=false;patientHealth=100;
+                followerPosition={0,10.f,0,0};medicPosition=Vector3{};
+                Responders::treat(ohCrew,player,1);
+                expect(epWalks==1 && ohCrew.custodyWait && !ohCrew.unavailable);
+                Responders::treat(ohCrew,player,1);expect(epWalks==1); // one walk order at a time
+                // The walk does not use up the time for care, but only for 90 s.
+                ohCrew.assessment=GetTickCount64()-59000;Responders::treat(ohCrew,player,1);
+                expect(GetTickCount64()-ohCrew.assessment<2000 && !service.treatmentTimeout(ohCrew,GetTickCount64()));
+                ohCrew.custodyWait=GetTickCount64()-91000;ohCrew.assessment=GetTickCount64()-61000;
+                Responders::treat(ohCrew,player,1);
+                expect(service.treatmentTimeout(ohCrew,GetTickCount64()));
+                // At rest in the car, 40 m from the scene and 2 m from the medic: treated there.
+                ohCrew.custodyWait=ohCrew.assessment=GetTickCount64();
+                followerPosition={0,40.f,0,0};medicPosition=Vector3{0,38.f,0,0};patientHealth=60;
+                ohSeated();
+                Responders::treat(ohCrew,player,1);
+                expect(!ohCrew.unavailable && !ohCrew.custodyWait);
+                expect(patientHealth==100 && !ohCrew.aided); // first aid where they sit
+                Responders::treat(ohCrew,player,1);secondLook(ohCrew);Responders::treat(ohCrew,player,1);
+                expect(ohCrew.aided && !ohCrew.unavailable && driverSeated && cuffs);
+                // Driven away from the medic: care ends. Someone not in custody still ends it 25 m from the scene.
+                ohFound({});cuffs=true;ohSeated();patientHealth=60;ohCrew.scene={};medicPosition=Vector3{0,-25.f,0,0};
+                Responders::treat(ohCrew,player,1);expect(ohCrew.unavailable);
+                medicPosition=Vector3{0,38.f,0,0};
+                ohFound({});prone=dying=false;patientHealth=60;ohCrew.scene={};ohCrew.beforeAid=70;
+                Responders::treat(ohCrew,player,1);expect(ohCrew.unavailable);
+                vh::runtime.call=epCall;
+                cuffs=false;followerPosition={};medicPosition.reset();
+                puts("EMS followed a cuffed patient to the car and treated them there; a prisoner driven off ends care.");
+            }
             suspect=ohSuspect;officer=ohOfficer;stage=ohStage;officerCar=ohVehicle;followerPosition=ohAt;medicPosition=ohMedic;
             cuffs=ohCuffs;mission=ohMission;patientFootGap=ohFootGap;revived=ohRevived;
             waitingPrisoners=ohWaiting;otherStops=ohStops;dying=prone=driverSeated=false;

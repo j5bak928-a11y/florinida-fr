@@ -184,6 +184,60 @@ puts("Breakout v2/v3/v4 as officer ATT, subject VIC; free motion once seen, esca
         expect(stage==Custody::None && !resistance.variant && !custodyClips.dict && !subjectClaimed && subjectReleases==releases+1);
         expect(restraintWrites==cuffWrites && arrests==nativeBefore);
     }
+    // "Keep control (hold)": the struggle can be held for its first part. Then the ordinary arrest runs instead.
+    {
+        static unsigned kcKeys;static menuInput::PadSample kcPad;
+        kcKeys=0;kcPad={};
+        keepControl=KeepControl{};
+        keepControl.keys=[]{return kcKeys|FocusActions::Foreground;};
+        keepControl.pad.read=[]{return kcPad;};
+        const auto oldAim=aimed;aimed={};
+        const auto oldRide=officerCar;officerCar={};
+        const auto shows=[]{return walkUpTarget(player,shift,true).action==Action::KeepControl;};
+        const auto flightsBefore=flightOrders;
+        ULONGLONG t=GetTickCount64();
+        const auto start=[&](unsigned draw){cuffAt(draw);t=GetTickCount64();};
+        const auto run=[&](ULONGLONG after,unsigned keys){kcKeys=keys;t+=after;keepControl.tick(player,t,true);};
+        // Nobody resists: no prompt. Off duty or with a menu open: none either.
+        start(60);run(0,0);expect(!keepControl.open && !shows());release();
+        start(1);keepControl.tick(player,t,false);expect(!keepControl.open);
+        // Offered before the breakout plays, but the key that answered Cuff does not count until it is let go.
+        run(0,FocusActions::FDown);expect(keepControl.open && shows() && message.find(L"Hold")!=std::wstring::npos);
+        expect(walkUpWins(walkUpTarget(player,shift,true),{Action::RequestEMS,civilian}) && !walkUpRequest(walkUpTarget(player,shift,true)));
+        run(900,FocusActions::FDown);expect(resistance.variant==3);
+        run(50,0);run(50,FocusActions::FDown);run(500,FocusActions::FDown);expect(resistance.variant==3);
+        run(10,0);run(10,FocusActions::FDown);run(500,FocusActions::FDown);expect(resistance.variant==3); // let go: starts over
+        run(150,FocusActions::FDown);
+        expect(!resistance.variant && !keepControl.open && !shows() && stage==Custody::Arresting && custodyClips.dict==CustodyClips::pair && !custodyClips.breakout);
+        const auto normalStarts=clipStarts,flips=breakoutStarts;
+        step();step();
+        expect(clipStarts==normalStarts+2 && breakoutStarts==flips && custodyClips.first==CustodyClips::officerClip);
+        release();
+        // During the breakout, on a controller button. No flight, and the arrest goes on.
+        start(1);step();step();step();expect(custodyClips.seen && custodyClips.first==CustodyClips::breakoutFor(3)->att);
+        kcPad.connected=true;run(0,0);expect(shows());
+        kcPad.pad.wButtons=XINPUT_GAMEPAD_X;run(20,0);run(600,0);
+        expect(!resistance.variant && !resistance.escaped && stage==Custody::Arresting && suspect==civilian && !custodyClips.breakout && flightOrders==flightsBefore);
+        kcPad={};
+        step();step();expect(custodyClips.first==CustodyClips::officerClip);release();
+        // Too late: the last two fifths of the breakout, or the suspect already out of reach.
+        start(1);step();step();step();
+        custodyClips.finish=t+1480;run(0,0);expect(!keepControl.open && !shows());
+        custodyClips.finish=t+1600;run(0,0);expect(keepControl.open);
+        followerPosition={0,6.f,0,0};run(0,0);expect(!keepControl.open);
+        followerPosition={0,1.f,0,0};custodyClips.finish=GetTickCount64();monitor(player);
+        expect(flightOrders==flightsBefore+1 && stage==Custody::None);
+        // The same hold keeps a tackled suspect down: the cuff goes on instead of the escape.
+        stage=Custody::Arresting;suspect=civilian;officer=player;resistance.clear();t=GetTickCount64();
+        tackle.step=Tackle::Step::Cuffing;tackle.resists=true;tackle.finish=t+5000;
+        run(0,0);expect(keepControl.open && shows());
+        run(10,FocusActions::FDown);run(600,FocusActions::FDown);
+        expect(!tackle.resists && tackle.step==Tackle::Step::Cuffing && tackle.finish<t+5000 && !keepControl.open);
+        tackle.step=Tackle::Step::None;tackle.finish=0;
+        reset();run(0,0);expect(!keepControl.open);
+        aimed=oldAim;officerCar=oldRide;keepControl=KeepControl{};
+        puts("Keep control: held in time by key or button the arrest goes on; too late, too far or let go the suspect breaks free.");
+    }
     // Injured: no roll at all.
     {
         busyTask=7;simulatedTaskStatus=1;

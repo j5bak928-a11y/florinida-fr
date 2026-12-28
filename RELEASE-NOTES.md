@@ -38,6 +38,7 @@ FFR now covers all of Leonida: 17 departments, calls anywhere on the map, printe
 - **Controller buttons on screen.** Menus show controller buttons or keys, whichever you used last.
 - **Traffic stops by prompt.** ID, breath test, driver out, searches and the end of the stop, from where you stand.
 - **Prisoner and K9 prompts.** Take a prisoner out of the car, and tell your dog to stay, follow, load or unload.
+- **Keep control.** A suspect who resists now gives a warning first. Hold F or a controller button and the arrest goes on.
 - **Safer lane stops.** Traffic slows behind a car stopped in the lane, and backup parks behind it.
 - **Hold Y to bind.** On a controller, a stray tap in the radio no longer starts a new binding.
 - **Dimmed rows.** Rows that cannot work yet are dimmed and say why. A row that needs a station point marks it on your map.
@@ -49,6 +50,8 @@ FFR now covers all of Leonida: 17 departments, calls anywhere on the map, printe
 
 **Changed and fixed**
 
+- **EMS and arrests.** Medics follow a patient you cuffed and treat them standing or in your stopped car, instead of reporting that they left the scene.
+- **Handcuffs** no longer pop in and out in the car seat or shift with every step of an escort.
 - **No wanted level.** Police ignore you on and off duty. Story missions that need a wanted level may not progress while FFR is installed.
 - **Notifications** are larger and sit above the minimap.
 - **Alt-tab.** The radio, notices and voices carry on while another window is in front.

@@ -56,6 +56,7 @@ struct WorldInteraction {
         case Action::Book:return "Book at jail intake";
         case Action::Freeze:return "Freeze";
         case Action::Unseat:return "Take prisoner out";
+        case Action::KeepControl:return "Keep control (hold)";
         case Action::BreathTest:return "Breath test";
         case Action::ServeTicket:return "Hand over the ticket";
         case Action::DriverOut:return "Ask driver out";

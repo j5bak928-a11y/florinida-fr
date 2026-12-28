@@ -43,6 +43,7 @@ struct Responders {
         bool recoveryReset=false,aided=false,unavailable=false;
         Vehicle accidentCar{};
         ULONGLONG exitRequested=0;
+        ULONGLONG custodyWait=0; // the officer is still walking or driving this patient: since when
     };
     // Ground backup against one confirmed active shooter.
     struct Engagement {
@@ -1732,6 +1733,20 @@ struct Responders {
         // Test 27 also observed state 3 on an unclaimed, grounded knockout.
         return state==0 || (state==3 && Escort::falling(patient) && Escort::groundedKO(patient));
     }
+    static constexpr float followRange=60.f;
+    static constexpr ULONGLONG custodyPatience=90000;
+    // The officer has the patient on the move. Care starts over once they stand or sit still, for up to 90 s.
+    static void waitForPrisoner(Assignment& u,Ped patient,bool walkAlong){
+        const auto now=GetTickCount64();
+        if(!u.custodyWait){
+            u.custodyWait=now;
+            reportUnit(L"EMS is with your prisoner. Stop so they can treat them.");
+        }
+        if(now-u.custodyWait<custodyPatience && u.assessment)u.assessment=u.lastFootProgress=now;
+        if(!walkAlong || now<u.nextApproach || closeTo(patient,u.crew,2.5f) || !closeTo(patient,u.crew,followRange))return;
+        vh::invoke<void>(approach,u.crew,patient,16000,1.5f,2.1f);
+        u.nextApproach=now+4000;
+    }
     static void treat(Assignment& u,Ped me,int medic){
         u.nextTask=GetTickCount64()+1000;
         const auto patient=u.focus;
@@ -1750,6 +1765,7 @@ struct Responders {
                 u.assessment=GetTickCount64();
                 fleetSample("EMS / custody handoff or carry / waiting for patient");
             }
+            waitForPrisoner(u,patient,true);
             return;
         }
         // Injury may hide the cuff flag. Preserve first aid in that case,
@@ -1787,9 +1803,16 @@ struct Responders {
             u.aided=true;
             return;
         }
-        if(!u.medicalAssignment && distance(position(patient),u.scene)>25.f){
+        // Our own prisoner went where the officer took them: the medic goes along instead of ending care.
+        const bool ours=inCustody || seatedInCustody(patient) || waitingFor(patient);
+        if(!u.medicalAssignment && (ours?distance(position(patient),position(u.crew))>followRange:distance(position(patient),u.scene)>25.f)){
             reportUnit(L"Patient left the scene. Recovery unconfirmed.");u.unavailable=true;return;
         }
+        if(seatedInCustody(patient)){
+            const auto held=GET_VEHICLE_PED_IS_USING(patient,FALSE);
+            if(held.valid() && GET_ENTITY_SPEED(held)>1.f){waitForPrisoner(u,patient,false);return;}
+        }
+        u.custodyWait=0;
         if(u.medicalAssignment && medicalScene.targetFor(u.medicalAssignment,u.shiftId)!=patient) return;
         // The officer can seat a patient in a car this assignment did not start with. Treat them
         // there, and keep accidentCar for the crash passengers still queued.

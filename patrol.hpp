@@ -40,7 +40,9 @@ enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear,
     // Orders for a backup officer already on scene. PartnerTransport is sent through submitBooking(). Appended likewise.
     PartnerCuff, PartnerSearch, PartnerTransport,
     // A seated prisoner out of the car again, still cuffed. Appended likewise.
-    Unseat };
+    Unseat,
+    // The hold against a breakout (keep-control.inc). Never a request. Appended likewise.
+    KeepControl };
 // 0.7.0 Test #5: VIbrant FR presets, key n = presets36[n-1] in vibrant/preset_pack.hpp.
 inline constexpr const wchar_t* lightPresets[]{L"W Split",L"Crossfire",L"W Double",L"W SigAlert",L"W Comet",L"W Action",
     L"FS Double 80",L"FS Double120",L"FS Triple90",L"FS Quad75",L"FS Legend",L"Amber Sweep",L"DVI Sync",L"DVI Ultra 12",L"DVI Ultra"};

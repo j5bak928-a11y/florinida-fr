@@ -56,7 +56,7 @@ Press **T** to open the radio. Use **Up/Down** to highlight a row, **Enter** to 
 
 Choose **T → Dispatch board → Medical assist → Accept call**. Close the radio and follow the route to Arrow Gas. Arrival registers automatically once the patient is placed and you are within 40 metres.
 
-Approach the marked patient. Use the displayed **Call EMS** action or **T → Request assistance → EMS**. Wait for treatment and the radio update. Choose **File call outcome → Clear scene**. Check **Shift notebook** for the report. If a scene cannot start, **Request relief and stand down** lets you continue patrol.
+Approach the marked patient. Use the displayed **Call EMS** action or **T → Request assistance → EMS**. Wait for treatment and the radio update. If you cuff the patient, the medic stays with them and treats them standing or in your stopped car, so stop and give them a moment. Choose **File call outcome → Clear scene**. Check **Shift notebook** for the report. If a scene cannot start, **Request relief and stand down** lets you continue patrol.
 
 ### 3. Stop a driver and issue a ticket
 
@@ -155,7 +155,7 @@ Take evidence bags at the trunk of your own patrol car. Photograph or collect wh
 
 ## Custody and booking
 
-An eligible standing suspect has a 20% chance to resist each cuff attempt. A successful breakout releases the freeze. Set `ResistancePercent=0` in `[Custody]` to disable resistance.
+An eligible standing suspect has a 20% chance to resist each cuff attempt. You get a warning first: hold **F**, or a controller face button or bumper, while **Keep control (hold)** shows and the arrest goes on. Let go too early or react too late and they break free, which releases the freeze. The same hold keeps a tackled suspect down. Set `ResistancePercent=0` in `[Custody]` to disable resistance.
 
 Aim at the intended subject when several people are nearby. Freeze within 7 metres and cuff within 2.5 metres. The radio also offers **Order to freeze**, **Cuff subject**, **Search stopped subject**, **Walking escort**, **Put in car** and **Release subject**. You can detain more than one person. A living downed subject can be cuffed.
 

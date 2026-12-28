@@ -9,6 +9,7 @@ bool shownFlag=false,solid=true,nativeCuffs=false,match=true;
 bool secondIssue=false,reverseOrder=false,ignoreTurn=false;
 unsigned created=0,removed=0;
 int bone=9,leftBone=10;
+float holderSpeed=0.f;
 struct Pin {
     bool attached=false;
     unsigned count=0;
@@ -33,6 +34,7 @@ uint64_t* respond(){
         case CuffProp::model:ret[0]=match?CuffProp::cuffsModel:17;break;
         case 0x436EF97A8B1AA64Cull:ret[0]=nativeCuffs;break;
         case 0x4C80A64DFE011982ull:ret[0]=1;break;
+        case 0x5ACC207E04945AEFull:std::memcpy(ret,&holderSpeed,sizeof(holderSpeed));break;
         case 0x3893EDB145357016ull:
             expect(args[0]==civilian.a || args[0]==other.a);
             if(args[2]==style("skel_r_hand"))ret[0]=bone;
@@ -291,9 +293,48 @@ void run(){
     for(ULONGLONG t:{75950,76450,76600})cuffProp.update(civilian,t);
     expect(cuffProp.fit==CuffProp::Fit::Settled && cuffProp.verified && firstPin.count==seatBefore+4 && centred(firstPin,.170f));
     reset();expect(!firstPin.attached && stage==Custody::None);
+    // Session log 18:19:33: arm swing on an escort (left ring 14-60 mm off) looked like a new pose and re-pinned the
+    // prop to one wrist. While they walk only a ring beyond that swing refits. Standing still, the same pose does.
+    officer=player;suspect=civilian;stage=Custody::Cuffed;
+    const auto walkBefore=firstPin.count;
+    widthAt(.166f);
+    cuffProp.issue(civilian,80000);
+    for(ULONGLONG t:{80150,80650,80800})cuffProp.update(civilian,t);
+    expect(cuffProp.fit==CuffProp::Fit::Settled && firstPin.count==walkBefore+2);
+    holderSpeed=1.4f;widthAt(.125f);
+    for(ULONGLONG t=85000;t<=88000;t+=500)cuffProp.update(civilian,t);
+    expect(!cuffProp.refits && firstPin.count==walkBefore+2);
+    widthAt(.236f); // the escort pose of Test 12: beyond any swing
+    for(ULONGLONG t:{88500,89000,89500})cuffProp.update(civilian,t);
+    expect(cuffProp.refits==1 && firstPin.count==walkBefore+3);
+    // The one-wrist pin of a refit lasts a quarter of a second, not most of one.
+    for(ULONGLONG t:{89650,89750,89900})cuffProp.update(civilian,t);
+    expect(cuffProp.fit==CuffProp::Fit::Settled && cuffProp.verified && firstPin.count==walkBefore+4 && centred(firstPin,.236f));
+    holderSpeed=0.f;widthAt(.195f);
+    for(ULONGLONG t=95000;t<=96000;t+=500)cuffProp.update(civilian,t);
+    expect(cuffProp.refits==2);
+    for(ULONGLONG t:{96150,96250,96400})cuffProp.update(civilian,t);
+    // Session log 18:14:53, 18:16:45: a plausible moment in the seat showed the prop for a second. It stays hidden
+    // until the hands hold for two seconds, and returns at once outside the car.
+    widthAt(.318f);cuffProp.update(civilian,97000,true);expect(!shownFlag);
+    widthAt(.200f);
+    for(ULONGLONG t:{97500,98000,98500})cuffProp.update(civilian,t,true);
+    expect(!shownFlag);
+    widthAt(.318f);cuffProp.update(civilian,99000,true);widthAt(.200f);
+    for(ULONGLONG t:{99500,100000,100500,101000})cuffProp.update(civilian,t,true);
+    expect(!shownFlag);
+    cuffProp.update(civilian,101500,true);expect(shownFlag);
+    widthAt(.318f);cuffProp.update(civilian,102000,true);expect(!shownFlag);
+    cuffProp.update(civilian,102500,false);expect(!shownFlag); // hands still wide on the way out
+    widthAt(.200f);cuffProp.update(civilian,103000,false);expect(shownFlag);
+    widthAt(.318f);cuffProp.update(civilian,103500,true);
+    for(ULONGLONG t:{104000,104500,105000,105500,106000})cuffProp.update(civilian,t,false);
+    expect(shownFlag); // outside the car it is never hidden for longer
+    reset();expect(!firstPin.attached && stage==Custody::None);
     vh::runtime=saved;
     puts("PASS. Both cuff rings, 169 mm replay, spacing limits, stable pose, rotation readback, right-hand fallback, two prisoners and cleanup.");
     puts("PASS. Test 13 refit after a stable pose change, cooldown, transient and walking poses, refit budget, restore on failed refit and two independent holders.");
+    puts("PASS. Escort arm swing does not refit, a refit is brief, and the seat shows or hides the prop once.");
     puts("PASS. Test 10 settled-fit diagnostics: cooldown, implausible span, unstable pose and spent budget each named once.");
     puts("PASS. Test 10 follow-up: a stable ring >10 cm off refits inside the cooldown; transient spans and near-off rings still wait.");
 }

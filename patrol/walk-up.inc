@@ -160,6 +160,7 @@ FieldHint walkUpTarget(Ped me,unsigned generation,bool duty){
         h.walkUp=h.placed=true;h.at=at;h.key=key;return h;
     };
     if(duty){
+        if(keepControl.open)return person(Action::KeepControl,suspect);
         if(stage==Custody::Arresting || tackle.step!=Tackle::Step::None || resistance.variant)return {};
         const auto next=responders.nextOrder(me);
         if(const auto focus=fieldTarget();focus.valid()){
@@ -216,7 +217,7 @@ FieldHint walkUpTarget(Ped me,unsigned generation,bool duty){
 // Script fiber only: whether the walk-up prompt shows instead of what the field sample offers without aim.
 bool walkUpWins(const FieldHint& walk,const FieldHint& field){
     switch(walk.action){
-        case Action::Seat: case Action::Book:return true;
+        case Action::Seat: case Action::Book: case Action::KeepControl:return true;
         case Action::Cuff: case Action::Drag: case Action::Search:
         case Action::Freeze: case Action::Unseat: case Action::ServeTicket: case Action::BreathTest: case Action::DriverOut: case Action::EndTrafficStop:
         case Action::PartnerCuff: case Action::PartnerSearch: case Action::PartnerTransport:return field.action!=Action::RequestEMS && field.action!=Action::Coroner;

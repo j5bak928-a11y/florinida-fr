@@ -2730,6 +2730,7 @@ std::wstring askID(Ped me,Ped pinned,unsigned generation,bool fromWorld=false) {
 #include "patrol/ticket.inc"
 #include "patrol/evidence.inc"
 #include "patrol/radial.inc"
+#include "patrol/keep-control.inc"
 #include "patrol/walk-up.inc"
 void backupTransmission(unsigned generation,unsigned number,bool unavailable){
     std::lock_guard<std::mutex> lock(gate);
@@ -3548,6 +3549,11 @@ void run() {
             monitor(me);
             if(now.duty && stage==Custody::Arresting)custodyClips.guardMovement(me,GetTickCount64(),arrestPreparing(me));
             if(now.duty)tackle.guard(me);
+            {
+                bool mayHold;
+                {std::lock_guard<std::mutex> lock(gate);mayHold=fieldInteractionsAllowed && desired.duty && generation==shift;}
+                keepControl.tick(me,GetTickCount64(),now.duty && mayHold,interaction.shown.action==Action::KeepControl && interaction.held);
+            }
 
             patrolStep="focus and prompts";
             static ULONGLONG nextTowHint=0;
@@ -3622,6 +3628,7 @@ void run() {
                 }
             }
             if(!pressed)pressed=secondPress;
+            if(pressed && pressed->action==Action::KeepControl)pressed.reset(); // held, not pressed: keepControl.tick()
             {
                 std::lock_guard<std::mutex> lock(gate);
                 grantedTow=interaction.shown.action==Action::MarkTowVehicle?interaction.shown:FieldHint{};

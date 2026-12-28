@@ -57,7 +57,7 @@ Played on VODKA with keyboard and mouse. Repeat them on another launcher or with
 
 ## Acceptance checklist
 
-Do steps 1–16 in order in one shift. Do steps 17–21 during the earlier step each one names. Keep the Shots Fired call open through step 4. Note the time of the first failure and save the log. If a check in a later section repeats a step you have already passed, skip it.
+Do steps 1–16 in order in one shift. Do steps 17–24 during the earlier step each one names. Keep the Shots Fired call open through step 4. Note the time of the first failure and save the log. If a check in a later section repeats a step you have already passed, skip it.
 
 1. **Shots Fired** — Approach to within 150 m. Pass: 1–5 marked suspects, matching the radio count. Freeze one, then release them. Pass: they are not sent back into the fight.
 2. **Backup** — Request it with an unrestrained suspect within 150 m of you. Pass: the unit goes to that suspect, and an officer whose car is blocked nearby gets out after about ten seconds. Freeze the suspect. Pass: backup stops fighting them.
@@ -84,6 +84,9 @@ Do steps 1–16 in order in one shift. Do steps 17–21 during the earlier step 
 21. **K9 exit (with step 11)** — Stop, choose **Exit Car** and allow ten seconds. Pass: the dog gets out, or after three tries the status reads **Exit not confirmed | Select Exit to retry**. If so, choose **Exit Car** again. Pass: it tries again.
     - **Interrupted boarding** — With the dog outside, stay stopped with the front passenger seat free. Choose **Enter Car**, then order **Stay** as fast as you can. Pass: the dog stays outside, or it stays on board and no prisoner can take its seat until it is out. The timing is tight, so try it a few times. On a failure, save the `K9 / ride /` log lines.
     - **Cancelled exit** — With the dog on board, choose **Exit Car** while driving, then **Recall K9** before you stop. Stop and wait five seconds. Pass: the dog stays on board. Choose **Exit Car** again. Pass: it gets out.
+22. **EMS and an escort (with step 4 or 8)** — Call EMS, cuff the patient while the medic is beside them and walk them 30 m to your car. Pass: the medic follows, care finishes standing or in the seat, and nothing says the patient left the scene. Then drive off mid-care. Pass: EMS ends care with a message.
+23. **Keep control (with step 3)** — Set `ResistancePercent=100` and cuff someone. Pass: **Keep control (hold)** appears before they pull free. Hold F or a controller button for most of a second. Pass: they are cuffed. Next time do nothing. Pass: they break free. Try both after a tackle as well, then set the value back to 20.
+24. **Handcuffs (with step 4)** — Walk a prisoner in a circle, seat them and wait 30 seconds. Pass: the cuffs stay on both wrists while walking apart from the first moment, and do not appear and vanish in the seat.
 
 ## Also check
 

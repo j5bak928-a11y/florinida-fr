@@ -18,7 +18,7 @@ try {
         if($LASTEXITCODE){throw "HUD $mode check failed ($LASTEXITCODE)."}
     }
     $out=New-Item 'out\patrol-test' -ItemType Directory -Force
-    $code=(Get-Content -Raw 'patrol\natives.hpp','patrol.cpp','patrol\priority-scenes.inc','patrol\incident-actors.inc','patrol\vehicle-pursuit.inc','patrol\shop-bag.inc','patrol\shop-doors.inc','patrol\medical-scene.inc','patrol\responders.inc','patrol\recovery.inc','patrol\casualty-query.hpp','patrol\dialogue.inc','patrol\pickup.inc','patrol\traffic-stop.inc','patrol\lane-guard.inc','patrol\traffic-spots.inc','patrol\driver-awareness.inc','patrol\fleet-service.inc','patrol\field-actions.inc','patrol\mdc-screen.inc','patrol\ticket.inc','patrol\evidence.inc','patrol\walk-up.inc') -join ' '
+    $code=(Get-Content -Raw 'patrol\natives.hpp','patrol.cpp','patrol\priority-scenes.inc','patrol\incident-actors.inc','patrol\vehicle-pursuit.inc','patrol\shop-bag.inc','patrol\shop-doors.inc','patrol\medical-scene.inc','patrol\responders.inc','patrol\recovery.inc','patrol\casualty-query.hpp','patrol\dialogue.inc','patrol\pickup.inc','patrol\traffic-stop.inc','patrol\lane-guard.inc','patrol\traffic-spots.inc','patrol\driver-awareness.inc','patrol\fleet-service.inc','patrol\field-actions.inc','patrol\mdc-screen.inc','patrol\ticket.inc','patrol\evidence.inc','patrol\walk-up.inc','patrol\keep-control.inc') -join ' '
     # DriverAwareness passes these street-furniture models as arguments to the object lookup.
     $code=$code -replace '(?s)static constexpr uint64_t signals\[\]=\{[^}]*\};',''
     # 0.7.0 Test #4: emergency-spill.inc is retired (vanilla illumination); only the stock siren cycle is scanned.
