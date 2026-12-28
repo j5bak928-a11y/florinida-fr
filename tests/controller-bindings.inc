@@ -123,6 +123,25 @@ static void exerciseControllerBindings(){
     page->open=1;pad(LB|A);require(!opened && !patrol::capturedAction);pad(0);page->open=0;
     phoneRequested=true;pad(LB|A);require(!opened && !patrol::capturedAction);pad(0);phoneRequested=false;
 
+    // A single button plays the game: never a shortcut, also not one saved by an older version.
+    toggle(Page::Traffic);pick(L"Radio plate check");holdBind();pad(0);
+    for(UINT alone:{RB,X,A}){pad(alone);pad(0);require(editingRow && refused() && !boundChord(plateRow));}
+    clearBindingInput();startControlEdit(QuickSeat);pad(0);pad(RB);pad(0);require(editingControl==QuickSeat && refused() && !chords[QuickSeat]);
+    clearBindingInput();closeRadio();releaseHold();pad(0);
+    // So are the keys the game walks and picks weapons with.
+    toggle(Page::Traffic);pick(L"Radio plate check");startRowEdit();
+    for(UINT own:{UINT('2'),UINT('W'),UINT(VK_SPACE),UINT(VK_TAB)})require(!saveEditedKey(own) && refused() && !boundKey(plateRow));
+    clearBindingInput();closeRadio();releaseHold();
+    {
+        const auto oldFile=std::wstring(temp)+L"ffr-old-binds.ini";
+        const auto keptPath=std::exchange(settingsPath,oldFile);const auto keptKeys=rowBindings;const auto keptPads=padRows;
+        require(WritePrivateProfileStringW(L"RadioPad",L"0x1000",L"0|Accept call",oldFile.c_str()) &&
+                WritePrivateProfileStringW(L"RadioActions",L"50",L"4|Ask for ID",oldFile.c_str()) &&
+                WritePrivateProfileStringW(L"RadioActions",L"74",L"4|Ask for ID",oldFile.c_str()));
+        loadRowBindings();
+        require(padRows.empty() && !rowBindings['2'] && rowBindings['J']);
+        DeleteFileW(oldFile.c_str());settingsPath=keptPath;rowBindings=keptKeys;padRows=keptPads;
+    }
     // Conflicts: equal, nested either way, hardcoded D-pad, navigation, stick-click toggles, Phone back.
     toggle(Page::Traffic);pick(L"Radio plate check");holdBind();pad(0);require(editingRow && sameRow(*editingRow,plateRow));
     for(UINT taken:{LB|A,LB,LB|A|X,Left_,Up_|A,UINT(XINPUT_GAMEPAD_LEFT_THUMB),XINPUT_GAMEPAD_B|X}){

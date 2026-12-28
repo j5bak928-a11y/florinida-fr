@@ -18,7 +18,7 @@
     {const auto r=walkUpRequest(spNow);expect(r && r->action==Action::BreathTest && r->target==evDriver);}
     // Under the limit: the stop can end. The press is pinned to this stop.
     stopSeen.blown=evDriver;stopSeen.bac=3;spNow=spWindow();
-    expect(spNow.action==Action::EndTrafficStop && spSays(spNow,"End the stop") && walkUpWins(spNow,spLicence) && !walkUpWins(spNow,spHurt));
+    expect(spNow.action==Action::EndTrafficStop && spSays(spNow,"End the stop (hold)") && walkUpWins(spNow,spLicence) && !walkUpWins(spNow,spHurt));
     {const auto r=walkUpRequest(spNow);expect(r && r->fromWheel && r->target==evDriver && r->doorCar==evCar && !wheelStale(*r));
      trafficStop.vehicle=evOwn;expect(r && wheelStale(*r));trafficStop.vehicle=evCar;}
     // Over the limit, or a court ticket refused twice: out of the car instead.

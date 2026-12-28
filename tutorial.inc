@@ -21,7 +21,7 @@ static bool hasWheel() {return actionWheel::draw && !look::bound(Radial).empty()
 
 static bool visible() {
     const bool clear=!opened || (menu!=Page::MDT && menu!=Page::Dialogue && menu!=Page::Tools && menu!=Page::Coordinates && menu!=Page::Dial);
-    return running && officerAt && !phoneRequested && clear && !actionWheel::active() && state<State::Offer;
+    return running && !storyMode && officerAt && !phoneRequested && clear && !actionWheel::active() && state<State::Offer;
 }
 static bool met(const Seen& now) {
     switch(step) {

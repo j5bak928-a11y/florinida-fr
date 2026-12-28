@@ -3,6 +3,7 @@ std::atomic<PointDrawer> drawPoints{nullptr};
 struct StationIcons {
     static constexpr float range=12.f,lift=.9f; // above the surveyed point, about head height
     bool shown=false;
+    void hide(){const auto draw=drawPoints.load();if(std::exchange(shown,false) && draw)draw(nullptr,0);}
     void tick(Ped me,bool duty){
         const auto draw=drawPoints.load();
         if(!draw)return;

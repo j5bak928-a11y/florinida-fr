@@ -31,6 +31,14 @@
     sites[Jail]={true,{0,0,0}};
     const auto wuBook=wuAt();
     expect(wuBook.action==Action::Book && wuBook.ped==civilian && !walkUpRequest(wuBook));
+    // Looking at the car or at the prisoner is no reason to hide it. Another person in focus is.
+    aimed={};
+    {
+        const auto wuBookAt=[&](Entity focus){aimed=Ped{focus.a,focus.b};return walkUpTarget(player,shift,true);};
+        notAPed=whCar.a;expect(wuBookAt(whCar).action==Action::Book);notAPed=0;
+        expect(wuBookAt(civilian).action==Action::Book && wuBookAt(whOther).action!=Action::Book);
+        aimed={};
+    }
     sites[Jail].set=false;
     // A frozen person: Cuff, only for the exact person under the order.
     stage=Custody::Stopped;freezeOwnsTasks=true;cuffs=false;

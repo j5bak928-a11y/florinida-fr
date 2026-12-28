@@ -100,7 +100,7 @@ bool dutyPromptAllowed=false; // off duty: the radio is closed and "Go on duty" 
 FieldHint walkUpPress{};      // last walk-up press for a radio page, for takeWalkUp
 ULONGLONG walkUpPressAt=0;
 // Someone under an order; someone cuffed; someone ordered but not cuffed; a backup officer free to take orders.
-struct CustodyView { unsigned generation=0; bool any=false,held=false,loose=false,partner=false; std::optional<bool> rider{}; }; // partner: a backup officer. rider: the player's own
+struct CustodyView { unsigned generation=0; bool any=false,held=false,loose=false,partner=false; std::optional<bool> rider{}; bool aboard=false; }; // partner: a backup officer. rider: the player's own
 CustodyView custodyView; // under gate, published with each field sample
 FieldHint grantedTow{};
 bool fieldHintTalkable=false; // gate: the current RequestEMS hint's person can talk (H).
@@ -276,6 +276,7 @@ bool exists(Entity e) { return e.valid() && DOES_ENTITY_EXIST(e); }
 void fleetSample(const char* text);
 #include "patrol/staged-siren.inc"
 #include "patrol/officer-calm.inc"
+std::atomic<bool> storyPlay{false}; // the radio thread sets it; both scripts read it
 struct DutyWanted {
     static constexpr uint64_t getLimit=0x1D4867B52FB3052Eull,setLimit=0x11DC91E6D75B42D3ull;
     static constexpr uint64_t clear=0x6D738559B1B46693ull,level=0xF6740262543ACD06ull;
@@ -284,25 +285,34 @@ struct DutyWanted {
     Ped protectedPed{};
     Ped lastPlayer{};
     ULONGLONG nextIgnore=0;
+    int ownLimit=0; // the wanted limit the game had before update() took it down
     OfficerCalm calm;
     StationCalm station;
+    void letGo() {
+        if(!protectedPed.valid()) return;
+        if(exists(protectedPed)) {
+            if(vh::runtime.exists(ignoreActions)) vh::invoke<void>(ignoreActions,protectedPed,FALSE);
+            if(vh::runtime.exists(policeIgnore)) vh::invoke<void>(policeIgnore,protectedPed,FALSE);
+            OfficerCalm::set(protectedPed,false);
+        }
+        station.release();
+        protectedPed={};nextIgnore=0;
+    }
+    // Story mode: hand back only what update() took, and only if a mission has not set its own limit since.
+    void release() {
+        letGo();
+        lastPlayer={};
+        if(const int limit=std::exchange(ownLimit,0);limit && vh::invoke<int>(getLimit)==0) vh::invoke<void>(setLimit,limit);
+    }
     // MK: on or off duty, police never turn on the player.
     void update(ULONGLONG now) {
         const Ped me=PLAYER_PED_ID();
-        if(protectedPed.valid() && protectedPed!=me) {
-            if(exists(protectedPed)) {
-                if(vh::runtime.exists(ignoreActions)) vh::invoke<void>(ignoreActions,protectedPed,FALSE);
-                if(vh::runtime.exists(policeIgnore)) vh::invoke<void>(policeIgnore,protectedPed,FALSE);
-                OfficerCalm::set(protectedPed,false);
-            }
-            station.release();
-            protectedPed={};nextIgnore=0;
-        }
+        if(protectedPed!=me) letGo();
         if(!exists(me)) {lastPlayer={};return;}
         if(me!=lastPlayer || !vh::runtime.exists(level) || vh::invoke<int>(level,me)>0)
             vh::invoke<void>(clear,me);
         lastPlayer=me;
-        if(vh::invoke<int>(getLimit)!=0) vh::invoke<void>(setLimit,0);
+        if(const int limit=vh::invoke<int>(getLimit);limit!=0) {ownLimit=limit;vh::invoke<void>(setLimit,0);}
         // Missions can switch these back, and they have no getter.
         if(now>=nextIgnore) {
             protectedPed=me;nextIgnore=now+1000;
@@ -375,7 +385,7 @@ void runDutyWanted() {
             if(vodkaInput) menuInput::adapter.poll(menuInput::local,padTick);
             else menuInput::adapter.pump(padTick); // LARP: wheel pad sample only, its page untouched.
             padReads.check(menuInput::adapter,padTick);
-            wanted.update(padTick);
+            if(policeOff())wanted.release();else wanted.update(padTick);
             lastMissing=0;
         } catch(const vh::Missing& missing) {
             if(lastMissing!=missing.id) report(L"Wanted-level control unavailable on this build.");
@@ -706,6 +716,22 @@ bool atJailIntake(Ped me,Ped p){
     if(!nearSite(Jail,position(me)) || !closeTo(me,p,10.f))return false;
     return distance(position(p),jailNear(position(me)))<=12.f;
 }
+bool canSelectStop();
+// A prisoner set aside who can be booked right here. The one left cuffed elsewhere must not hide them.
+Ped waitingAtIntake(Ped me){
+    if(!nearSite(Jail,position(me)) || !canSelectStop())return {};
+    for(const auto& prior:waitingPrisoners)
+        if(prior.owner==me && !prior.carry.owns(prior.person) &&
+           (prior.car.valid() || (!Escort::downed(prior.person) && !Escort::busy(prior.person))) && atJailIntake(me,prior.person))return prior.person;
+    return {};
+}
+// The officer drives with a prisoner of theirs in the car.
+bool prisonerRides(Ped me){
+    const auto car=exists(me)?GET_VEHICLE_PED_IS_USING(me,FALSE):Vehicle{};
+    if(!car.valid())return false;
+    if(stage==Custody::Seated && officer==me && transport==car)return true;
+    return std::any_of(waitingPrisoners.begin(),waitingPrisoners.end(),[&](const auto& prior){return prior.owner==me && prior.car==car;});
+}
 Context contextFor(Ped me,std::optional<Entity> sampled={}) {
     Context c;
     if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE)) return c;
@@ -721,6 +747,8 @@ Context contextFor(Ped me,std::optional<Entity> sampled={}) {
     // No retained prisoner can be selected during an escort. Keep the escorted prisoner's own choices.
     if(stage==Custody::Dragging && waitingFor(aimed))aimed={};
     c.focus=aimed;
+    if(!aimed.valid() && stage!=Custody::Dragging && !(inCustody && atJailIntake(me,suspect)))
+        if(const Ped prior=waitingAtIntake(me);prior.valid()){c.target=prior;c.mask=BookPrompt;return c;}
     if(aimed.valid() && aimed!=suspect){
         const auto* order=frozenSubject(aimed);
         c.target=aimed;
@@ -1981,6 +2009,7 @@ struct StationMap {
     bool close=false;
     static Vector3 at(int s) { const auto& p=sites[s].p; return {p.x,p.y,p.z,0}; }
     static float apart(Vector3 a,Vector3 b) { return std::hypot(a.x-b.x,a.y-b.y); }
+    static void hide(std::initializer_list<Marker*> markers) {for(auto* marker:markers) marker->place("",{},0,0,0,0);}
     static int anchor() { for(int s:{MotorPool,Locker,Armory,Workshop}) if(sites[s].set) return s; return -1; }
     static bool grouped(int s,int a) { return a>=0 && sites[s].set && apart(at(s),at(a))<=cluster; }
     void update(bool located,Vector3 me,bool duty,bool prisoner,
@@ -2000,10 +2029,13 @@ struct StationMap {
         updateStationMarker(armory,Armory,own(Armory) && (duty || !shared(Armory,Duty))?shared(Locker,Armory)?"Police Armory and Locker":"Police Armory":"","blip_store_gun",colorFriendly,"blip_style_friendly");
         updateStationMarker(dutyPoint,Duty,!duty && own(Duty)?"Go on duty":"","blip_clock",colorFriendly,"blip_style_friendly");
         // On duty only. A prisoner in custody keeps the booking destination on the map; a separate jail shows anyway.
-        const bool jailShown=duty && sites[Jail].set && (prisoner || own(Jail));
-        jail.place(jailShown?"Jail":"",at(Jail),style("blip_style_store"),style("blip_lock"),colorWhite,serviceScale,false,true);
+        // That is the closest one: another station's, or the state prison, which has a marker of its own.
+        const auto intake=prisoner && located?jailNear(me):at(Jail);
+        const bool ownJail=sites[Jail].set && apart(intake,at(Jail))<1.f;
+        const bool jailShown=duty && (ownJail?prisoner || own(Jail):prisoner && located && apart(intake,statePrison)>=1.f);
+        jail.place(jailShown?"Jail":"",intake,style("blip_style_store"),style("blip_lock"),colorWhite,serviceScale,false,true);
         // A clustered jail shown from afar would sit on the department icon: show just Jail until local.
-        const bool jailStandsIn=jailShown && !close && grouped(Jail,a);
+        const bool jailStandsIn=jailShown && ownJail && !close && grouped(Jail,a);
         // A custom station elsewhere gets a neutral name.
         const auto& home=agency::current();
         const char* name=spots?surveyed(spots->blip)?home.station:"":
@@ -3467,7 +3499,8 @@ void refreshChoices(Ped me,std::optional<Entity> sampled,unsigned generation,boo
     if(duty && canSelectFrozen(me)){
         for(const auto& prior:waitingPrisoners)
             if(prior.owner==me)intakeCandidates.push_back(prior.person);
-        if(waitingFor(context.target))intakeSubject=idSubject=context.target;
+        if(waitingFor(context.target))intakeSubject=context.target;
+        if(waitingFor(context.focus))idSubject=context.focus;
     }
     idShift=generation;
     highlighted=context.target; highlightedCar=context.door.car;
@@ -3585,6 +3618,7 @@ void run() {
                     stage==Custody::Cuffed || stage==Custody::Dragging || stage==Custody::Seated || !waitingPrisoners.empty(),
                     stage==Custody::Stopped || !otherStops.empty()};
                 view.rider=partnerUnit.ped.valid();
+                try{view.aboard=now.duty && prisonerRides(me);}catch(const vh::Missing&){}
                 try{view.partner=responders.partnerReady(me);}catch(const vh::Missing&){}
                 WheelState wheel{generation};
                 try{if(now.duty)wheel=wheelSnapshot(me,generation,plateAhead);}catch(const vh::Missing&){wheel={generation};}
@@ -3680,7 +3714,8 @@ void run() {
                 scanTraffic(me,now.duty,generation);
                 refresh=GetTickCount64()+500;
                 if(now.duty && exists(me)) rememberDriver(me);
-                {
+                if(policeOff()) StationMap::hide({&stationMap.department,&motorPoolMarker,&workshopMarker,&lockerMarker,&armoryMarker,&jailMarker,&dutyMarker,&prisonMarker});
+                else {
                     const bool located=exists(me);
                     const bool prisoner=now.duty && (!waitingPrisoners.empty() || (suspect.valid() &&
                         (stage==Custody::Cuffed || stage==Custody::Dragging || stage==Custody::Seated)));
@@ -3804,7 +3839,10 @@ void run() {
         }
         try{rideTalk.tick(PLAYER_PED_ID(),GetTickCount64());}catch(const vh::Missing&){}
         try{breathTests.tick(PLAYER_PED_ID(),now.duty,GetTickCount64());}catch(const vh::Missing&){breathTests.stop();}
-        try{stationIcons.tick(PLAYER_PED_ID(),now.duty);stationDoors.tick(PLAYER_PED_ID(),GetTickCount64());}catch(const vh::Missing&){}
+        try{
+            if(policeOff()){stationIcons.hide();stationDoors.release();}
+            else{stationIcons.tick(PLAYER_PED_ID(),now.duty);stationDoors.tick(PLAYER_PED_ID(),GetTickCount64());}
+        }catch(const vh::Missing&){}
         patrolStep="waiting for the next frame";
         vh::runtime.wait(0);
     }
@@ -4203,6 +4241,8 @@ FieldHint takeWalkUp(){
     if(!taken.walkUp || GetTickCount64()>walkUpPressAt+1000 || taken.generation!=shift)return {};
     return taken;
 }
+void setPoliceOff(bool off){storyPlay.store(off);}
+bool policeOff(){return storyPlay.load();}
 void setHandheld(unsigned wanted){handheldWanted.store(wanted<=GearVisual::Tablet?wanted:0u);}
 void sendField(FieldHint shown){
     std::lock_guard<std::mutex> lock(gate);
@@ -4278,6 +4318,7 @@ std::wstring result() {
     sceneNotices.pop_front();
     return next;
 }
+bool prisonerAboard(){std::lock_guard<std::mutex> lock(gate);return desired.duty && custodyView.generation==shift && custodyView.aboard;}
 RowGuide rowGuide(Action action,std::optional<gps::Position> here){
     CustodyView view;
     {

@@ -33,6 +33,10 @@ FFR now covers all of Leonida: 17 departments, calls anywhere on the map, printe
 
 **Easier to use**
 
+- **Story mode.** Turn the police mod off in game to play the story, with the game's own police and wanted stars, and hold T or both sticks to bring it back.
+- **Default controls.** One row on the Hotkeys page puts every key, controller button and shortcut back to default.
+- **Partner.** An officer from your station follows you, rides along and takes orders. While they sit in front, a printed ticket goes straight to your hand without the printer view.
+- **Hold to search.** Searching, marking a car for tow and ending a stop need a short hold instead of one press.
 - **First-shift tutorial.** Cards teach the controls while you play. Skip or replay them from the last row of the duty page or Dispatch settings.
 - **New look.** Icons on every row, a clearer highlight, softer opening and one style for the radio, MDT and cards.
 - **Controller buttons on screen.** Menus show controller buttons or keys, whichever you used last.
@@ -50,9 +54,12 @@ FFR now covers all of Leonida: 17 departments, calls anywhere on the map, printe
 
 **Changed and fixed**
 
+- **Jail intake.** Every station now has a jail on the map, driving off with a prisoner sets a route to the closest one, and **Book at Jail** shows without aiming at the prisoner.
+- **Controls.** Prompts no longer swap under your finger. The radio no longer stays locked after the phone. Shortcuts can no longer take a weapon key, a walking key or a single controller button from the game.
+- **Prisoner pickup.** The transport officer goes back for a prisoner who falls behind instead of giving up.
 - **EMS and arrests.** Medics follow a patient you cuffed and treat them standing or in your stopped car, instead of reporting that they left the scene.
 - **Handcuffs** no longer pop in and out in the car seat or shift with every step of an escort.
-- **No wanted level.** Police ignore you on and off duty. Story missions that need a wanted level may not progress while FFR is installed.
+- **No wanted level.** Police ignore you on and off duty. Use story mode for missions that need a wanted level.
 - **Notifications** are larger and sit above the minimap.
 - **Alt-tab.** The radio, notices and voices carry on while another window is in front.
 - **Smaller fixes.** A refused roadblock keeps the old one in place. The dog can hold someone without a time limit. Talking no longer drops dispatch messages. Drivers ordered out stay out and no longer lock the car.

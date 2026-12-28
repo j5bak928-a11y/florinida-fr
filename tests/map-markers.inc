@@ -110,6 +110,10 @@ static void exerciseMapMarkers() {
     // 100 m: still close; an unknown player position keeps the last state.
     map_test::log.clear(); tickAt(from(100),true,false,true); tickAt({},true,false,false);
     expect(map_test::log.empty() && map_test::live()==5);
+    // Story mode takes every marker off the map; police mode puts them back.
+    StationMap::hide({&station.department,&motorPool,&workshop,&locker,&armory,&jail,&dutyPoint});
+    expect(map_test::live()==0 && !motorPool.id && !jail.id);
+    tickAt(from(80),true,false,true);expect(map_test::live()==5);
     // Beyond 110 m: grouped again.
     tickAt(from(120),true,false,true); expect(map_test::live()==1 && station.department.id && !motorPool.id && !jail.id);
     // A prisoner keeps the booking destination: the clustered jail stands in for the department from afar.
@@ -237,6 +241,15 @@ static void exerciseMapMarkers() {
     agency::selected=agency::keyLento;expect(!ownPoints() && &sites.row()==&sites.rows[agency::keyLento]);
     // The state prison books for everyone, wherever the department is.
     for(unsigned a:{agency::keyLento,agency::hamlet,agency::viceCity,agency::viceBeach}){agency::selected=a;expect(nearSite(Jail,statePrison));}
+    // A prisoner driven to the officer's own station can be booked there, at every station.
+    for(const auto& s:stationSpots){agency::selected=s.agency;expect(distance(jailNear(s.pool),s.pool)<90.f);}
+    // Any station's jail takes the prisoner, and with one in custody the map shows the closest one.
+    agency::selected=agency::portGellhorn;
+    const Vector3 otherJail=spotsOf(agency::hamlet)->jail;
+    expect(nearSite(Jail,otherJail) && distance(jailNear(hamletPool),otherJail)<.001f);
+    tickAt(hamletPool,true,false,true);expect(!jail.id);
+    tickAt(hamletPool,true,true,true);expect(jail.id && distance(map_test::find(style("blip_lock"),style("blip_style_store"))->at,otherJail)<.001f);
+    tickAt({statePrison.x+300.f,statePrison.y,statePrison.z,0},true,true,true);expect(!jail.id); // the prison has a marker of its own
     agency::selected=agency::hamlet;expect(stationArrival().p.x==hamletPool.x);
     agency::selected=agency::keyLento;shipped();tickAt(from(10),true,false,true);tickAt(from(10),true,false,true);
     expect(hamletSites[Duty].set && hamletSites[Workshop].set && !sites[Duty].set);

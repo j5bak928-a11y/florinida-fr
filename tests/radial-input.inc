@@ -297,7 +297,16 @@ static void exerciseRadialInput(){
         require(capture('N',true) && capture('N',false) && keyEvents.empty());tick();
         require(state==State::Available);
         // Every other closed-menu message takes the same path, for example a refused radio press.
-        incoming();phoneRequested=true;toggle(Page::Radio);phoneRequested=false;
+        incoming();phoneRequested=true;toggle(Page::Radio);
+        require(!opened && offerVisible() && phoneRequested);
+        // The phone was closed another way and the radio still thinks it is up: asking again opens it.
+        toggle(Page::Radio);require(opened && !phoneRequested);closeRadio();releaseHold();
+        phoneRequested=true;toggle(Page::Radio);phoneAsked-=6000;toggle(Page::Radio);require(!opened && phoneRequested);phoneRequested=false;phoneAsked=0;
+        // Left alone it also ends by itself. Browsing the phone keeps it.
+        phoneRequested=true;keepPhone(1000,false);keepPhone(25000,false);require(phoneRequested);
+        keepPhone(29000,true);keepPhone(58000,false);require(phoneRequested);
+        keepPhone(59001,false);require(!phoneRequested);
+        incoming();inform(L"Put the phone away before opening the menu.");
         require(!opened && offerVisible());
         // The offer still ends on its own time; feedback neither extends it nor keeps N captured.
         noticeUntil=0;

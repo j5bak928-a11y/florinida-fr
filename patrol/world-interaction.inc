@@ -25,8 +25,14 @@ struct WorldInteraction {
     // B45525E9 trial) and physical H stays the keyboard shortcut.
     static constexpr const char* talkLabel="Request ID";
     // A search takes a held button, on this prompt and on the focus rows: a stray press starts none.
+    // So do a tow mark, whose key also opens car doors, and the end of a stop, which cannot be taken back.
     static constexpr ULONGLONG searchHoldMs=800;
-    static bool holds(Action a){return a==Action::Search || a==Action::SearchVehicle;}
+    static bool holds(Action a){return a==Action::Search || a==Action::SearchVehicle || a==Action::MarkTowVehicle || a==Action::EndTrafficStop;}
+    // A prompt that has just replaced another kind takes no press yet: that press was meant for the old one.
+    static constexpr ULONGLONG settleMs=300;
+    Action lastKind=Action::Release;
+    ULONGLONG lastLive=0,shownAt=0;
+    bool replaced=false;
     FieldHint shown{};
     int id=0;
     bool held=false;
@@ -69,14 +75,14 @@ struct WorldInteraction {
         case Action::BreathTest:return "Breath test";
         case Action::ServeTicket:return "Hand over the ticket";
         case Action::DriverOut:return "Ask driver out";
-        case Action::EndTrafficStop:return "End the stop";
+        case Action::EndTrafficStop:return "End the stop (hold)";
         case Action::SearchVehicle:return h.key==2?"Search without consent (hold)":h.key==1?"Search the trunk (hold)":"Search the car (hold)";
         case Action::K9Stay:return "K9: stay";
         case Action::K9Recall:return "K9: follow";
         case Action::K9Enter:return "Load K9";
         case Action::K9Exit:return "Let K9 out";
         case Action::Photograph:return "Photograph evidence";
-        case Action::CollectEvidence:return "Collect evidence";
+        case Action::CollectEvidence:return h.key?"Get bags from your trunk first":"Collect evidence";
         case Action::TakeBags:return h.key?"Store evidence":"Take evidence bags";
         case Action::StationPoint:return h.key==Duty?"Go on duty":h.key==Armory?"Armory":h.key==Locker?"Locker":h.key==MotorPool?"Motor pool":nullptr;
         default:return nullptr;
@@ -87,9 +93,10 @@ struct WorldInteraction {
         id=0; shown={}; held=false; heldBefore=false; padStale=seen=false; searchSince=0; searchSent=false;
     }
     std::optional<FieldHint> poll(FieldHint target,ULONGLONG now,bool (*label)(int,const char*)=promptLabel::set) {
+        if(id){lastKind=shown.action;lastLive=now;}
         if(id && (!same(shown,target) || !vh::invoke<bool>(valid,id))) clear();
         const bool tow=target.action==Action::MarkTowVehicle;
-        const char* text=target.walkUp?walkUpLabel(target):tow?"Mark for tow":target.action==Action::AskID?talkLabel:nullptr;
+        const char* text=target.walkUp?walkUpLabel(target):tow?"Mark for tow (hold)":target.action==Action::AskID?talkLabel:nullptr;
         if(!target.native || !text)return {};
         // The field snapshot can outlive the actor between script frames.
         // Never create, poll completion or re-grant on a vanished anchor.
@@ -112,6 +119,7 @@ struct WorldInteraction {
             }
             vh::invoke<void>(grant,id);
             shown=target;nextGrant=now+500;heldBefore=fDown();pad.update(true);
+            shownAt=now;replaced=lastLive && now-lastLive<1500 && lastKind!=target.action;
             if(tow)fleetSample("Tow / native interaction granted");
             else if(target.walkUp)fleetSample((std::string("Walk-up / shown / ")+text).c_str());
             return {};
@@ -120,6 +128,10 @@ struct WorldInteraction {
         const bool key=fDown();
         pad.update(false);
         if(down && !seen && pad.carried() && (heldBefore || !key))padStale=true;
+        if(down && !seen && replaced && now-shownAt<settleMs){
+            if(pad.connected && pad.fresh && !key){pad.before|=pad.fresh;pad.fresh=0;padStale=true;}
+            else heldBefore=true;
+        }
         seen=down;
         const bool earlier=heldBefore || padStale;
         const bool released=earlier && !(heldBefore && key) && !(padStale && pad.down());

@@ -78,13 +78,26 @@ A dimmed row in the radio cannot work yet. Highlight it to read why. If it needs
 
 Choose **Go off duty**. The notebook records your time on duty, cleared calls, completed traffic pursuits, ID checks and jail intakes. Your last eight reports remain available until your next shift. MDT cases persist across sessions.
 
+### Ride with a partner
+
+On duty beside your station, choose **T → Police services → Request assistance → Ride with partner**. An officer of your department follows you on foot, rides in the front passenger seat, so prisoners go in the back. A suspect with your partner right beside them does not try to break free. The rows below it tell them to follow, wait, watch your prisoner or go home. On foot, the cuff, search and take-to-jail prompts work beside them as well.
+
+### Switch between police and story
+
+Off duty, the first radio page ends with **Story mode (police off)**. It switches off the radio, prompts, action wheel, map markers and every police key, and the game's own police and wanted stars are back, so you can play missions as they are. On duty, choose **Go off duty** first, which opens that page.
+
+To bring police back, hold **T** (or both sticks on a controller) for two seconds. A message says so when you switch and each time the game starts in story mode. The mod remembers your choice.
+
 ## Controls
 
-These are fresh-install defaults. With Num Lock on, the numeric keypad provides field shortcuts. Use **Police services → Hotkeys** to check your own bindings after an upgrade.
+These are fresh-install defaults. With Num Lock on, the numeric keypad provides field shortcuts. Use **Police services → Hotkeys** to check your own bindings after an upgrade. **Default controls**, the last row there, puts every key, controller button and saved shortcut back to these defaults. Select it twice. Your other settings stay, and the settings file from before is kept beside it as `Florinida FR.ini.bak`.
+
+A shortcut cannot use a number key, W, A, S, D, Space, Tab or one controller button alone, because the game needs those. Older shortcuts on them are ignored.
 
 | Input | Action |
 | --- | --- |
 | T / both sticks | Toggle the radio |
+| Hold T / both sticks for two seconds in story mode | Bring the police mod back |
 | Up, Down / D-pad | Move between rows |
 | Enter, Right, left-click / A or D-pad Right | Select the highlighted row. Clicking uses the highlighted row regardless of cursor position. |
 | Left / B or D-pad Left | Back or close |
@@ -97,7 +110,7 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | E at the motor pool | Choose a patrol vehicle |
 | E at Arrow Gas | Stop in the service area as the driver to repair and refuel |
 | Hold End for 1.2 seconds | Request emergency assistance |
-| The game's own prompt / F on foot | The next step beside you, without aiming: cuff someone you froze, escort, seat at a free car door, book at jail, photograph and collect evidence, take or store evidence at your trunk, and use station points. It also offers a first search of your prisoner, EMS for an injured person beside you and a passenger's ID. Beside a backup officer on foot it gives their next order: cuff, search or take to jail. Strangers still need aim, and **Freeze** then shows beside them. At a traffic stop it takes you through the stop: ID, breath test and the end of the stop at the driver's window, ordering the driver out behind their door, and searching the cabin at a door or the trunk at the back. It takes a prisoner out of a car you brought them in. Beside your K9 it gives stay, follow, load and unload. |
+| The game's own prompt / F on foot | The next step beside you, without aiming: cuff someone you froze, escort, seat at a free car door, book at jail, photograph and collect evidence, take or store evidence at your trunk, and use station points. It also offers a first search of your prisoner, EMS for an injured person beside you and a passenger's ID. Beside a backup officer on foot it gives their next order: cuff, search or take to jail. Searching, marking a car for tow and ending a stop need the button held for most of a second, so a stray press does nothing. Strangers still need aim, and **Freeze** then shows beside them. At a traffic stop it takes you through the stop: ID, breath test and the end of the stop at the driver's window, ordering the driver out behind their door, and searching the cabin at a door or the trunk at the back. It takes a prisoner out of a car you brought them in. Beside your K9 it gives stay, follow, load and unload. |
 | RMB or LT/L2 | Focus a person for context actions |
 | Space / F / R at the focus prompts | Freeze or Cuff / Request ID / Talk. The game draws these prompts, so follow the key shown. |
 | H | Also starts Talk with a person who can answer, unless you have bound H to something else |
@@ -160,6 +173,8 @@ An eligible standing suspect has a 20% chance to resist each cuff attempt. You g
 Aim at the intended subject when several people are nearby. Freeze within 7 metres and cuff within 2.5 metres. The radio also offers **Order to freeze**, **Cuff subject**, **Search stopped subject**, **Walking escort**, **Put in car** and **Release subject**. You can detain more than one person. A living downed subject can be cuffed.
 
 Use a free rear door on a four-seater or the front passenger door on a two-seater. Corrections pickup uses a marked Burrito and a guard. Keep the curb clear and stay nearby until the guard confirms boarding. Booking a prisoner records hearings and serves applicable warrants.
+
+When you drive off with a prisoner, the mod marks the closest jail on your map, whichever department you work for. If a call or your own waypoint is already set, it only tells you to follow the lock icon.
 
 ## Mobile data terminal
 

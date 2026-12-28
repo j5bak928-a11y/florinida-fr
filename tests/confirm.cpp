@@ -187,6 +187,7 @@ static void expectRow(const wchar_t* label) {
 #include "field-cards.inc"
 #include "look.inc"
 #include "tutorial.inc"
+#include "story-mode.inc"
 #include "mdt-catalog.inc"
 static void exerciseHandheld() {
     // The radio publishes only its real open state; the script tick owns props.
@@ -1455,6 +1456,7 @@ int main(int argc,char** argv) {
         exerciseFieldCards();
         exerciseLook();
         exerciseTutorial();
+        exerciseStoryMode();
         puts("Passed Tools navigation, coordinate entry, confirmation, F7/F8 pass-through and acceptance with no GPS manager.");
     } catch (const std::exception& e) {puts(e.what());return 1;}
 }

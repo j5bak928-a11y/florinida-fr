@@ -56,6 +56,9 @@
     spAt={gun.x,gun.y,gun.z,0};icons.tick(spMe,true);expect(spIcons.size()==1 && spIcons[0].icon==FlorinidaPointPistol);
     spAt.z-=4.3f;icons.tick(spMe,true);expect(spIcons.empty()); // the room below it
     spAt={bay.x,bay.y,bay.z,0};icons.tick(spMe,true);expect(spIcons.size()==2);
+    icons.hide();expect(spIcons.empty());
+    {const int hidden=spDraws;icons.hide();expect(spDraws==hidden);} // story mode clears them once
+    icons.tick(spMe,true);expect(spIcons.size()==2);
     spOnScreen=false;icons.tick(spMe,true);expect(spIcons.empty());
     const int cleared=spDraws;icons.tick(spMe,true);expect(spDraws==cleared); // cleared once
     spOnScreen=true;mdcScreen.cam=77;icons.tick(spMe,true);expect(spDraws==cleared);mdcScreen.cam=0;

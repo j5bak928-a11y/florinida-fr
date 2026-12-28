@@ -176,7 +176,13 @@ FieldHint walkUpTarget(Ped me,unsigned generation,bool duty){
         if(keepControl.open)return person(Action::KeepControl,suspect);
         if(stage==Custody::Arresting || tackle.step!=Tackle::Step::None || resistance.variant)return {};
         const auto next=responders.nextOrder(me);
-        if(const auto focus=fieldTarget();focus.valid()){
+        const auto focus=fieldTarget();
+        // At the jail the booking comes first, also while looking at the car or at the prisoner in it.
+        if(!focus.valid() || !IS_ENTITY_A_PED(focus) || focus==suspect || waitingFor(focus)){
+            const auto here=contextFor(me,focus.valid() && IS_ENTITY_A_PED(focus)?focus:Entity{});
+            if((here.mask&BookPrompt) && (here.target!=suspect || officer==me))return person(Action::Book,here.target);
+        }
+        if(focus.valid()){
             if(next.action!=Action::Release && focus==next.crew)return person(next.action,next.crew);
             if(k9Dog(focus))return k9Prompt(me,generation,true);
             if(dutyPartner(focus))return partnerPrompt(me,generation,true);
@@ -187,7 +193,6 @@ FieldHint walkUpTarget(Ped me,unsigned generation,bool duty){
         }
         if(officer==me && (stage==Custody::Dragging || stage==Custody::Cuffed || stage==Custody::Seated)){
             const auto held=contextFor(me,Entity{});
-            if(held.target==suspect && (held.mask&BookPrompt))return person(Action::Book,suspect);
             if(stage==Custody::Dragging){
                 if(!held.door.car.valid())return {}; // "Stop escort" keeps its own row
                 auto seat=person(Action::Seat,suspect);
@@ -225,7 +230,7 @@ FieldHint walkUpTarget(Ped me,unsigned generation,bool duty){
         if(item){
             auto at=EvidenceDesk::where(*item);
             at.z+=.35f;
-            return place(item->photo?Action::CollectEvidence:Action::Photograph,at);
+            return place(item->photo?Action::CollectEvidence:Action::Photograph,at,item->photo && !evidenceDesk.bags?1:0);
         }
     }
     if(const auto spot=stationSpot(position(me),duty))return place(Action::StationPoint,spot->at,spot->opens);
@@ -264,6 +269,7 @@ bool walkUpWins(const FieldHint& walk,const FieldHint& field){
 FieldHint fieldWalkUp(Ped me,const FieldHint& field,const TargetPrompt& rows){
     if(!field.label || field.native || field.walkUp || rows.mask || !IS_PED_ON_FOOT(me))return {};
     if(field.action!=Action::RequestEMS && !(field.action==Action::AskID && field.car.valid()))return {};
+    if(field.action==Action::AskID && stopSeen.licence(field.ped))return {}; // shown once already
     if(!closeTo(me,field.ped,3.f) || (field.action==Action::AskID && fieldTarget().valid()))return {}; // aimed at: Request ID and Talk rows
     auto h=field;
     h.native=h.walkUp=true;

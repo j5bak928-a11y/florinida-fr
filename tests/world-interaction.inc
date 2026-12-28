@@ -32,23 +32,29 @@ void exerciseWorldInteraction() {
     auto pressed=prompt.poll(driver,1010,label);
     expect(pressed && W::same(*pressed,driver) && !prompt.poll(driver,1020,label));
     buttonDown=false;
-    expect(!prompt.poll(tow,1700,label) && removed==1 && live && anchor==car && caption=="Mark for tow");
+    expect(!prompt.poll(tow,1700,label) && removed==1 && live && anchor==car && caption=="Mark for tow (hold)");
+    // A press meant for the prompt that was there a moment ago is not for this one.
     buttonDown=true;
-    pressed=prompt.poll(tow,1710,label);
-    expect(pressed && W::same(*pressed,tow) && !prompt.poll(tow,1715,label));
-    expect(!prompt.poll({},1720,label) && removed==2 && !live);
+    expect(!prompt.poll(tow,1710,label) && !prompt.poll(tow,1715+W::searchHoldMs,label));
+    buttonDown=false;expect(!prompt.poll(tow,2540,label));
+    // A car is marked by holding: a tap at its door gets in, as always.
+    buttonDown=true;expect(!prompt.poll(tow,2560,label));buttonDown=false;expect(!prompt.poll(tow,2600,label));
+    buttonDown=true;expect(!prompt.poll(tow,2620,label));
+    pressed=prompt.poll(tow,2620+W::searchHoldMs,label);
+    expect(pressed && W::same(*pressed,tow) && !prompt.poll(tow,3500,label));
+    expect(!prompt.poll({},3510,label) && removed==2 && !live);
     buttonDown=false;
-    prompt.poll(driver,2400,label);live=false; // a save reload invalidated the script-owned interaction
-    prompt.poll(driver,2450,label);expect(!live && sequence==3);
-    prompt.poll(driver,2900,label);expect(sequence==4 && live && removed==2);
+    prompt.poll(driver,4400,label);live=false; // a save reload invalidated the script-owned interaction
+    prompt.poll(driver,4450,label);expect(!live && sequence==3);
+    prompt.poll(driver,4900,label);expect(sequence==4 && live && removed==2);
     prompt.clear();
-    prompt.poll(driver,3600,[](int,const char*){return false;});
+    prompt.poll(driver,5600,[](int,const char*){return false;});
     expect(!live && !prompt.id && !granted);
-    prompt.poll(driver,9000,label);
+    prompt.poll(driver,11000,label);
     expect(live);
     buttonDown=true;despawned=true;
-    expect(!prompt.poll(driver,9010,label) && !live);
-    expect(!prompt.poll(tow,11000,label) && !live);
+    expect(!prompt.poll(driver,11010,label) && !live);
+    expect(!prompt.poll(tow,13000,label) && !live);
     buttonDown=despawned=false;
     // F held through the driver's Request ID never marks a car when the prompt moves to it.
     {
@@ -58,10 +64,10 @@ void exerciseWorldInteraction() {
         expect(!carry.poll(driver,20000,label) && live);
         fKey=buttonDown=true;pressed=carry.poll(driver,20100,label);
         expect(pressed && W::same(*pressed,driver));
-        expect(!carry.poll(tow,20200,label) && !live && !carry.poll(tow,20600,label) && live && caption=="Mark for tow");
+        expect(!carry.poll(tow,20200,label) && !live && !carry.poll(tow,20600,label) && live && caption=="Mark for tow (hold)");
         expect(!carry.poll(tow,20650,label) && !carry.poll(tow,21200,label));                  // was: marked at 20650
         fKey=buttonDown=false;expect(!carry.poll(tow,21300,label));
-        fKey=buttonDown=true;pressed=carry.poll(tow,21350,label);
+        fKey=buttonDown=true;expect(!carry.poll(tow,21350,label));pressed=carry.poll(tow,21350+W::searchHoldMs,label);
         expect(pressed && W::same(*pressed,tow));
         carry.clear();fKey=buttonDown=false;
     }
@@ -75,10 +81,10 @@ void exerciseWorldInteraction() {
         expect(!stick.poll(driver,22000,label) && live);
         holdPad(XINPUT_GAMEPAD_X);buttonDown=true;pressed=stick.poll(driver,22100,label);
         expect(pressed && W::same(*pressed,driver));
-        expect(!stick.poll(tow,22200,label) && !live && !stick.poll(tow,22600,label) && live && caption=="Mark for tow");
+        expect(!stick.poll(tow,22200,label) && !live && !stick.poll(tow,22600,label) && live && caption=="Mark for tow (hold)");
         expect(!stick.poll(tow,22650,label) && !stick.poll(tow,23200,label));                  // was: marked at 22650
         holdPad(0);buttonDown=false;expect(!stick.poll(tow,23300,label));
-        holdPad(XINPUT_GAMEPAD_X);buttonDown=true;pressed=stick.poll(tow,23350,label);
+        holdPad(XINPUT_GAMEPAD_X);buttonDown=true;expect(!stick.poll(tow,23350,label));pressed=stick.poll(tow,23350+W::searchHoldMs,label);
         expect(pressed && W::same(*pressed,tow));
         stick.clear();padNow={};buttonDown=false;
     }
@@ -100,8 +106,25 @@ void exerciseWorldInteraction() {
         const int kept=sequence;walk.poll(place(A::StationPoint,{5.1f,6,7,0},patrol::MotorPool),at+=20,label);expect(sequence==kept && live);
         walk.poll(place(A::StationPoint,{9,6,7,0},patrol::MotorPool),at+=1100,label);expect(sequence==kept+1 && live);
         // One press acts once and carries what it was pressed on.
-        buttonDown=true;pressed=walk.poll(place(A::StationPoint,{9,6,7,0},patrol::MotorPool),at+=20,label);
+        buttonDown=true;pressed=walk.poll(place(A::StationPoint,{9,6,7,0},patrol::MotorPool),at+=20,label); // the same kind of prompt: at once
         expect(pressed && pressed->action==A::StationPoint && pressed->key==patrol::MotorPool && !walk.poll(place(A::StationPoint,{9,6,7,0},patrol::MotorPool),at+=20,label));
+        // Freeze turned into the end of the stop under the thumb: that press ends nothing, and ending it takes a hold.
+        {
+            buttonDown=false;walk.clear();walk.poll(person(A::Freeze),at+=1100,label);walk.poll(person(A::Freeze),at+=400,label);
+            const auto end=person(A::EndTrafficStop);
+            walk.poll(end,at+=20,label);expect(live && caption=="End the stop (hold)");
+            const auto cuffNow=person(A::Cuff);
+            walk.poll(cuffNow,at+=400,label);expect(live && caption=="Cuff");
+            buttonDown=true;expect(!walk.poll(cuffNow,at+=60,label) && !walk.poll(cuffNow,at+=600,label));
+            buttonDown=false;walk.poll(cuffNow,at+=20,label);
+            buttonDown=true;pressed=walk.poll(cuffNow,at+=20,label);expect(pressed && pressed->action==A::Cuff);
+            // Once it stood there a moment, a press counts at once.
+            buttonDown=false;walk.poll(end,at+=600,label);walk.poll(end,at+=600,label);
+            buttonDown=true;expect(!walk.poll(end,at+=20,label));pressed=walk.poll(end,at+=W::searchHoldMs,label);
+            expect(pressed && pressed->action==A::EndTrafficStop);
+            buttonDown=false;walk.poll(end,at+=20,label);
+        }
+        expect(shows(place(A::CollectEvidence,{5,6,7,0},1))=="Get bags from your trunk first");
         // Searches have to be held, by the key or a controller button: a tap does nothing and a full hold searches once.
         expect(shows(person(A::Search))=="Search (hold)" && shows(person(A::SearchVehicle))=="Search the car (hold)" &&
                shows(person(A::SearchVehicle,1))=="Search the trunk (hold)" && shows(person(A::SearchVehicle,2))=="Search without consent (hold)");

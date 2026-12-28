@@ -204,10 +204,10 @@ static uint32_t rowIcon(const Choice& row,size_t i) {
         case Tool::Tutorial: return FlorinidaMenuNotebook;
         case Tool::AgencyGroup: case Tool::Department: case Tool::Soon: return FlorinidaMenuStation;
         case Tool::Station: case Tool::Waypoint: case Tool::Coordinates: case Tool::Show: case Tool::ShowH: return FlorinidaMenuPin;
-        case Tool::StandDown: return FlorinidaMenuCross;
+        case Tool::StandDown: case Tool::StoryMode: return FlorinidaMenuCross;
         case Tool::ReadEntry: case Tool::FileLocally: case Tool::FileOffline: case Tool::Log: case Tool::Copy: case Tool::CopyH:
         case Tool::Paste: return FlorinidaMenuNotebook;
-        case Tool::EditBinding: case Tool::DispatchSetting: case Tool::Dial: return FlorinidaMenuGear;
+        case Tool::EditBinding: case Tool::DefaultControls: case Tool::DispatchSetting: case Tool::Dial: return FlorinidaMenuGear;
         case Tool::LightSetting: return FlorinidaMenuLight;
         case Tool::BodyCam: return FlorinidaIconCamera;
         case Tool::RadarLimit: return FlorinidaIconRadar;

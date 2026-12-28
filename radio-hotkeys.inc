@@ -38,6 +38,8 @@ static bool padDrain=false; // after a pad capture, ignore the published pad unt
 
 static bool releasedKey(UINT key){return key==VK_F7 || key==VK_F8;}
 static bool reservedKey(UINT key){return releasedKey(key) || key==VK_F2 || key==VK_F3;}
+// Walking and picking weapons are the game's. A shortcut there would take the key away for the whole shift.
+static bool gameKey(UINT key){return (key>='0' && key<='9') || key=='W' || key=='A' || key=='S' || key=='D' || key==VK_SPACE || key==VK_TAB;}
 static UINT keyboardBinding(const wchar_t* name,UINT fallback){
     const UINT key=binding(L"Keyboard",name,fallback,254);
     return reservedKey(key)?fallback:key;
@@ -94,6 +96,9 @@ static std::wstring padConflict(UINT chord,int self,const RowBinding* row){
     if(chord&padBind) return L"Y starts controller binding. Choose another.";
     if(!menuNav(self) && (chord&(XINPUT_GAMEPAD_DPAD_LEFT|XINPUT_GAMEPAD_DPAD_RIGHT)))
         return L"D-pad Left and Right are target actions. Choose another.";
+    // One button alone is always something in the game, and the shortcut would act beside it.
+    if(chord && !(chord&(chord-1)) && !menuNav(self) && self!=Phone && self!=PhoneBack)
+        return L"One button alone belongs to the game. Choose another, two together.";
     for(int i=0;i<Count;++i){
         if(i==self || !chordsOverlap(chord,chords[i])) continue;
         // Menu navigation acts only while the radio is open, the phone only while it is closed.
@@ -142,7 +147,7 @@ static void loadPadRows() {
         const unsigned long chord=wcstoul(name.c_str(),&end,0);
         auto row=parseRow(equals+1);
         if(name.empty() || *end || !chord || (chord&~padValid) || !row || padRowFor(*row) ||
-           !padConflict(UINT(chord),-1,&*row).empty()) continue;
+           !padConflict(UINT(chord),-1,&*row).empty()) {record(("Hotkeys / controller shortcut skipped / mask "+std::to_string(chord)).c_str());continue;}
         padRows.push_back({UINT(chord),std::move(*row),std::move(name)});
     }
 }
@@ -150,7 +155,7 @@ static void loadRowBindings() {
     rowBindings={};
     wchar_t value[384]{};
     for(UINT key=1;key<255;++key) {
-        if(reservedKey(key))continue;
+        if(reservedKey(key) || gameKey(key))continue;
         if(GetPrivateProfileStringW(L"RadioActions",std::to_wstring(key).c_str(),L"",value,384,settingsPath.c_str()))
             rowBindings[key]=parseRow(value);
     }
@@ -172,6 +177,7 @@ static const std::vector<Choice>& hotkeyRows(){
         add(rowBindings[k]->label+L"  /  "+keyLabel(k)+pad(boundChord(*rowBindings[k])),Count+static_cast<int>(k));
     for(size_t i=0;i<padRows.size();++i) if(!boundKey(padRows[i].row))
         add(padRows[i].row.label+L"  /  "+keyLabel(0)+pad(padRows[i].chord),Count+256+static_cast<int>(i));
+    rows.push_back({L"Default controls",{},"",Tool::DefaultControls});
     return rows;
 }
 static void clearBindingInput(){
@@ -201,11 +207,32 @@ static void startRowEdit(){
     const auto& row=rows[selected];
     if(row.tool==Tool::EditBinding){startControlEdit(row.arg);return;}
     // Settings labels change with their value, so a label binding could never match again.
-    if(row.tool==Tool::DispatchSetting || row.tool==Tool::LightSetting || row.tool==Tool::RadarLimit){positionNote=L"Settings rows cannot be bound.";return;}
+    if(row.tool==Tool::DispatchSetting || row.tool==Tool::LightSetting || row.tool==Tool::RadarLimit || row.tool==Tool::DefaultControls){positionNote=L"Settings rows cannot be bound.";return;}
     if(row.tool==Tool::Empty || row.tool==Tool::Soon || !*row.label) {positionNote=L"Choose an action to bind.";return;}
     clearBindingInput();
     editingRow=RowBinding{menu,row.label};
     showBindingPrompt(editingRow->label,boundKey(*editingRow),boundChord(*editingRow));
+}
+// Asked twice: it drops every key, button and shortcut the player saved. The file before it stays beside it as .bak.
+static constexpr ULONGLONG defaultsAskMs=10000;
+static ULONGLONG defaultsAsked=0;
+static void loadControls(); // radio.cpp: reads the settings, and the shipped controls where they say nothing
+static void defaultControls() {
+    const auto now=GetTickCount64();
+    if(!defaultsAsked || now-defaultsAsked>=defaultsAskMs) {
+        defaultsAsked=now;positionNote=L"Select this again to put every key and controller button back to default. Your saved shortcuts go.";return;
+    }
+    defaultsAsked=0;
+    clearBindingInput();
+    bool saved=CopyFileW(settingsPath.c_str(),(settingsPath+L".bak").c_str(),FALSE)!=FALSE;
+    const auto drop=[&](const wchar_t* section,const wchar_t* name){saved=saved && WritePrivateProfileStringW(section,name,nullptr,settingsPath.c_str());};
+    for(const auto* name:controlNames) {drop(L"Keyboard",name);drop(L"Controller",name);}
+    for(const auto* name:{L"SelectAlt",L"SelectMouse",L"EmergencyAssist"}) drop(L"Keyboard",name);
+    for(const auto* section:{L"RadioActions",L"RadioPad"}) drop(section,nullptr);
+    loadControls();
+    padDrain=true;selected=0;
+    positionNote=saved?L"Every control is back to default.":L"Could not save every default control to the mod settings.";
+    record(saved?"Hotkeys / default controls / saved":"Hotkeys / default controls / not fully saved");
 }
 static bool saveEditedKey(UINT key) {
     const bool clearing=key==VK_DELETE;
@@ -219,6 +246,7 @@ static bool saveEditedKey(UINT key) {
             positionNote=L"That key is unavailable. Choose another.";return false;
         }
         if(oldKey==key){clearBindingInput();positionNote=L"Binding kept.";return true;}
+        if(gameKey(key)){positionNote=L"The game walks or picks weapons with that key. Choose another.";return false;}
         bool taken=false;
         for(int i=0;i<Count;++i)if(keys[i]==key){
             if((editingControl==QuickRadar && i==MarkTowKey) || (editingControl==MarkTowKey && i==QuickRadar))continue;

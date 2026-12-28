@@ -102,6 +102,7 @@ float clipYaw[2]{};
 int placements=0,noCollisionFrames=0,turnRequests=0;
 bool carParked=false,bystanderStanding=false;
 Vector3 carAt{},bystanderAt{};
+uint64_t notAPed=0; // the one handle that reads as a car where everything else is a person
 bool awaitingRunnerPose=false;
 int busyTask=-1,simulatedTaskStatus=1;
 bool keepingCivilian=false;
@@ -953,7 +954,8 @@ uint64_t* call(){
             *reinterpret_cast<Ped*>(args[5])=centerGivesPlayer?player:civilian;
             ret[0]=1;break;
         }
-        case 0xD225B15A307E896E: case 0x566D8862467FF9E2: ret[0]=1; break;
+        case 0xD225B15A307E896E: ret[0]=args[0]!=notAPed; break;
+        case 0x566D8862467FF9E2: ret[0]=1; break;
         case 0x4C80A64DFE011982: ret[0]=!(runnerFootGap && args[0]==civilian.a) && !(shopOfficerInCar && args[0]==player.a) &&
             !((wounded || attached || (occupied>=-1 && seated==civilian)) && args[0]==civilian.a); break;
         case patrol::Surrender::keep:
@@ -1239,13 +1241,21 @@ int main(){
                 {
                     // Nothing old survives a blink: healed, out of reach, another focus or the end of the grace drops it.
                     const auto tracked=std::exchange(suspect,Ped{});const auto stood=officerPosition;
+                    auto away=followerPosition;away.x-=6.f;officerPosition=away; // in reach, not beside them
                     const auto hurt=[&](ULONGLONG at,Ped focused){aimed=focused;return guard.sample(player,shift,found,false,at).action==Action::RequestEMS;};
                     expect(hurt(9000,civilian) && hurt(9200,{}) && hurt(10200,{}) && !hurt(10300,{}));
                     expect(hurt(11000,civilian));injuredFieldSubject=false;expect(!hurt(11180,{}));injuredFieldSubject=true;
-                    expect(hurt(12000,civilian));officerPosition.x-=30.f;expect(!hurt(12180,{}));officerPosition=stood;
+                    expect(hurt(12000,civilian));officerPosition.x-=30.f;expect(!hurt(12180,{}));officerPosition=away;
                     expect(hurt(13000,civilian) && !hurt(13180,passenger) && !hurt(13360,{}));
                     // The blink grace is never renewed by itself.
                     expect(hurt(15000,civilian));for(ULONGLONG at=15180;at<16250;at+=180)expect(hurt(at,{}));expect(!hurt(16270,{}));
+                    // Beside them it stays while the aim drifts, also over a car, but not forever and not while looking at somebody else.
+                    officerPosition=followerPosition;
+                    notAPed=car.a;
+                    expect(hurt(40000,civilian) && hurt(40300,Ped{car.a,car.b}) && hurt(42000,{}) && hurt(45000,Ped{car.a,car.b}));
+                    notAPed=0;expect(!hurt(45180,passenger));
+                    expect(hurt(50000,civilian) && !hurt(56500,{}));
+                    officerPosition=stood;
                     // Beside them, the native prompt needs no aim. With focus rows on screen those come first.
                     aimed=civilian;const auto field=guard.sample(player,shift,found,false,17000);
                     officerPosition=followerPosition;
@@ -1287,12 +1297,15 @@ int main(){
             expect(atWindow.action==Action::AskID && atWindow.ped==passenger && atWindow.car==car);
             {
                 // The passenger's window gets the same native prompt as the driver's, asked for by name.
+                stopSeen.licences.clear();
                 const auto prompt=fieldWalkUp(player,atWindow,{});
                 expect(prompt.action==Action::AskID && prompt.ped==passenger && prompt.walkUp && prompt.native && !strcmp(WorldInteraction::walkUpLabel(prompt),"Request passenger ID"));
                 const auto ask=walkUpRequest(prompt);
                 expect(ask && ask->target==passenger && ask->fromWheel && !ask->doorCar.valid() && !wheelStale(*ask));
                 act(*ask,player);const auto shownCard=takePresentedSubject();
                 expect(shownCard && shownCard->ped==passenger && shownCard->fromWorld);
+                expect(!fieldWalkUp(player,atWindow,{}).label); // shown once, not asked for again and again
+                stopSeen.licences.clear();
                 // A stranger on the street still needs aim, and the driver's own prompt stays as it is.
                 auto other=atWindow;other.car={};expect(!fieldWalkUp(player,other,{}).label);
                 other=atWindow;other.native=true;expect(!fieldWalkUp(player,other,{}).label);
@@ -1763,6 +1776,13 @@ int main(){
         activePlayer={}; wanted.update(2300); expect(immune.empty() && copsIgnore.empty() && quietFor({}));
         activePlayer=player; wanted.update(2400); expect(immune==justPlayer && copsIgnore==justPlayer && quietFor(justPlayer));
         lawAware=1;wanted.update(3400);wanted.update(4400);expect(lawLines()==2);lawAware=0; // one line per change
+        // Story mode gives the game back what the mod switched off, once, and leaves the rest alone.
+        wanted.release();
+        expect(wantedLimit==5 && immune.empty() && copsIgnore.empty() && quietFor({}));
+        stars=3;wantedLimit=2;clears=0;wanted.release();expect(stars==3 && wantedLimit==2 && !clears);
+        wanted.update(5400);expect(wantedLimit==0 && stars==0 && immune==justPlayer);
+        wantedLimit=6;wanted.release();expect(wantedLimit==6); // a mission already set its own
+        wantedLimit=5;wanted.update(5500);
         // Drive the separately registered duty fiber through two gameplay ticks and an off-duty tick.
         struct Done {};
         desired.duty=true; wantedLimit=3; stars=2;
@@ -1783,8 +1803,12 @@ int main(){
         auto slowPadLines=[]{return std::count_if(fleetSamples.begin(),fleetSamples.end(),
             [](const std::string& entry){return entry.rfind("Input / slow pad read / 140 ms / connected 1 / tick ",0)==0;});};
         try {runDutyWanted();} catch(const Done&) {}
-        vh::runtime.wait=[](DWORD){};
         expect(slowPadTick==3*140 && slowPadLines()==1);
+        setPoliceOff(true);stars=2;
+        vh::runtime.wait=[](DWORD){expect(stars==2 && wantedLimit==4 && immune.empty() && copsIgnore.empty());throw Done{};};
+        try {runDutyWanted();} catch(const Done&) {}
+        setPoliceOff(false);stars=0;
+        vh::runtime.wait=[](DWORD){};
         {
             menuInput::Adapter slowPad=menuInput::adapter;
             menuInput::adapter={};
@@ -3570,6 +3594,18 @@ evidenceDesk.clear();
         expect(custody(Action::Drag,player).find(L"Transport assigned")!=std::wstring::npos);
         expect(!playerEscort.person.valid() && !(contextFor(player).mask&EscortPrompt));
         // Replay Scene C with the guard still walking and a confirmed
+        // A prisoner who fell behind is fetched again, twice, before the pickup gives up.
+        {
+            const auto walking=transportUnit;const auto together=pickupPrisonerPosition;const auto hold=cuffedHold;
+            for(int again=0;again<3;++again){
+                transportUnit.handoff=PickupUnit::Handoff::Escorting;transportUnit.escort=walking.escort;
+                pickupPrisonerPosition=pickupOfficerPosition;pickupPrisonerPosition.x-=12.f;
+                transportUnit.update(player,true,shift);
+                if(again<2)expect(transportUnit.car.valid() && transportUnit.handoff==PickupUnit::Handoff::Collecting && pickupSubject==civilian);
+                else expect(!transportUnit.car.valid() && !pickupSubject.valid() && suspect==civilian && stage==Custody::Cuffed && !transportUnit.refetches);
+            }
+            transportUnit=walking;pickupSubject=civilian;pickupPrisonerPosition=together;cuffedHold=hold;
+        }
         // stationary follow retry. Exhaustion must return custody, never
         // put a distant prisoner into the van or restage an arrest.
         {

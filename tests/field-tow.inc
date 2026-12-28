@@ -29,7 +29,7 @@ void fieldTow(){
         }
         return cells;
     };
-    const auto label=[](int id,const char* text){return id==17 && !std::strcmp(text,"Mark for tow");};
+    const auto label=[](int id,const char* text){return id==17 && !std::strcmp(text,"Mark for tow (hold)");};
     auto stand=[](float x,float y){
         const auto delta=rotateXY({x,y,0},yawOf(car.a));
         officerAt={origin.x+delta.x,origin.y+delta.y,origin.z};

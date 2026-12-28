@@ -5,7 +5,7 @@ static void checkHostMenu(bool vodka) {
     require(keys[Toggle]=='T');
     auto tap=[](UINT key) {require(capture(key,true) && capture(key,false)); tick();};
     auto signOn=[&](size_t index) {
-        require(!unit && state==State::Off && signIn==SignIn::Groups && choices(state).size()==3);
+        require(!unit && state==State::Off && signIn==SignIn::Groups && choices(state).size()==4);
         require(std::wstring_view(title())==L"SELECT AGENCY");
         // The Highway Patrol and a sheriff, each with its own name and cars.
         selected=2;tap(VK_RETURN);

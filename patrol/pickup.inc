@@ -22,6 +22,7 @@ struct PickupUnit {
     bool stopped=false,passengerFlag=false,brakeHeld=false;
     bool departed=false,returningToRoad=false;
     unsigned routeRetries=0;
+    int refetches=0; // times the guard went back for a prisoner who fell behind
     static constexpr uint64_t handbrake=0x3B1668EF6E41AE51ull;
     static constexpr uint64_t stopHalt=0x0225E7D183F9CCF4ull,navDrive=0xC3101D11E6A5114Eull;
     static bool locateApproach(Ped me,Vector3& curb,Vector3& start,float& heading);
@@ -101,7 +102,7 @@ struct PickupUnit {
         if(exists(car)) SET_VEHICLE_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&car));
         pickupSubject={}; pickupPassenger={}; car={}; driver={}; stopped=false; passengerFlag=false; passengerSeat=-2;
         kit={};intake={}; nextIntakeTry=0;nextBrake=stillSince=0;initialRange=0;brakeHeld=false;
-        departed=returningToRoad=false;routeRetries=0;
+        departed=returningToRoad=false;routeRetries=refetches=0;
     }
     std::wstring request(Ped me,unsigned generation,bool (*appearanceReady)(Vehicle)) {
         if(car.valid()) return pickupPassenger.valid()?L"Transport is taking a prisoner to intake.":L"Transport already assigned. Meet the car at the curb.";
@@ -308,6 +309,15 @@ struct PickupUnit {
                 distance(position(driver),position(car)),distance(position(pickupSubject),position(car)),
                 distance(position(driver),position(pickupSubject)),int(IS_PED_CUFFED(pickupSubject)));
             fleetSample(entry);
+            // They only fell behind: the guard goes back for them, twice at most.
+            if(refetches<2 && !(loading && now>=nextWalk) && exists(suspect) && !IS_ENTITY_DEAD(suspect) && IS_PED_CUFFED(suspect) &&
+               IS_PED_ON_FOOT(suspect) && IS_PED_ON_FOOT(driver) && !Escort::busy(suspect) && !Escort::downed(suspect) &&
+               !detained(suspect) && !detained(driver) && !grappled(driver) &&
+               distance(position(driver),position(suspect))>=9.f && closeTo(suspect,driver,40.f)){
+                ++refetches;escort.stop();cuffedHold={now,0,position(suspect)};
+                handoff=Handoff::Collecting;nextWalk=0;
+                report(L"The transport officer is going back for the prisoner.");return;
+            }
             finish();report(L"Transport escort interrupted. You retain custody.");return;
         }
         if(!atVan || !together){

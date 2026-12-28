@@ -97,6 +97,10 @@ FieldHint takeWalkUp();
 // Why a radio row cannot work yet, or empty. go: the station point it needs, once that is out of reach.
 struct RowGuide { std::wstring why; std::optional<gps::Position> go{}; };
 RowGuide rowGuide(Action action,std::optional<gps::Position> here);
+// Story mode: no markers or station icons, and the game's own police and wanted level are back.
+void setPoliceOff(bool off);
+bool policeOff();
+bool prisonerAboard(); // the officer is in the car with a prisoner in it
 // Cosmetic prop while the menu is open: 0 none, 1 radio (walkie), 2 MDT (tablet).
 void setHandheld(unsigned wanted);
 FieldHint fieldHint();

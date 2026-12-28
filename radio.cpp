@@ -55,7 +55,7 @@ static_assert(std::size(reflectionLabels)==ffrlight::brightnessCount && std::siz
 
 enum class State { Off, Available, Busy, Offer, EnRoute, Scene, Reported };
 enum class Page { Radio, Tools, Coordinates, Dial, Patrol, Fleet, Armory, Locker, Workshop, Notebook, Board, MDT, Traffic, Requests, Dialogue, Transmissions, Custody, StationServices, Occupants, Lighting, Hotkeys, Dispatch, K9, Scene };
-enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, Department, Soon, BeginShift, SelectUnit, DispatchSetting, LightSetting, K9Command, AgencyGroup, BodyCam, RadarLimit, Tutorial };
+enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, Department, Soon, BeginShift, SelectUnit, DispatchSetting, LightSetting, K9Command, AgencyGroup, BodyCam, RadarLimit, Tutorial, StoryMode, DefaultControls };
 // Until the unit is assigned, patrol and automatic calls remain off.
 enum class SignIn { Groups, Departments, Station, Callsigns };
 static SignIn signIn=SignIn::Groups;
@@ -177,6 +177,11 @@ static const std::vector<Choice>& k9Choices() {
     return rows;
 }
 namespace tutorial { static const wchar_t* rowLabel(); static void toggle(); }
+static constexpr wchar_t storyLabel[]=L"Story mode (police off)"; // story-mode.inc
+static bool storyMode=false;
+static UINT storyKey=0; // still down from the hold that ended story mode
+static std::wstring storyWayBack();
+static void setStory(bool on);
 static const std::vector<Choice>& choices(State state,IncidentReader readIncident=patrol::incidentStatus) {
     if(menu==Page::Hotkeys) return hotkeyRows();
     if(menu==Page::Dispatch) return dispatchSettingsRows();
@@ -295,7 +300,8 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
     static const Choice station{L"Teleport to Station",{},"",Tool::Station};
     static const Choice endShift{L"Go off duty",State::Off,"OFF DUTY"};
     static const std::vector<Choice> groups{{L"Police",{},"",Tool::AgencyGroup,int(agency::Group::Police)},
-        {L"Sheriff",{},"",Tool::AgencyGroup,int(agency::Group::Sheriff)},{L"Highway",{},"",Tool::AgencyGroup,int(agency::Group::Highway)}};
+        {L"Sheriff",{},"",Tool::AgencyGroup,int(agency::Group::Sheriff)},{L"Highway",{},"",Tool::AgencyGroup,int(agency::Group::Highway)},
+        {storyLabel,{},"",Tool::StoryMode}};
     static const auto departments=[]{
         std::array<std::vector<Choice>,3> rows;
         for(size_t i=0;i<std::size(agency::list);++i) {
@@ -417,6 +423,7 @@ static patrol::RowGuide guideFor(const Choice& row){
     return row.tool==Tool::PatrolAction?patrol::rowGuide(patrol::Action(row.arg),officerAt):patrol::RowGuide{};
 }
 static const wchar_t* detail() {
+    if(menu==Page::Hotkeys && positionNote.empty() && selected+1==choices(state).size()) return L"Puts every key, controller button and shortcut back to how the mod shipped. Other settings stay.";
     if(menu==Page::Hotkeys && positionNote.empty()) return L"Choose a control to rebind by key or controller. F3 or holding Y binds any radio row. F2 cycles patterns in Emergency lighting.";
     if(menu==Page::Dialogue && (patrol::conversation().subject.valid() || positionNote.empty())) return conversationMenu::detail();
     if(!positionNote.empty()) return positionNote.c_str();
@@ -424,6 +431,10 @@ static const wchar_t* detail() {
         static std::wstring why;
         why=guideFor(rows[selected]).why;
         if(!why.empty()) return why.c_str();
+        if(rows[selected].tool==Tool::StoryMode) {
+            why=L"Play the story without the police mod: no radio, keys, prompts or markers, and wanted stars again. "+storyWayBack();
+            return why.c_str();
+        }
     }
     if(menu==Page::K9) {
         static std::wstring k9Text; // the backend's live status line
@@ -656,6 +667,7 @@ static void pasteXYZ() {
     CloseClipboard();
 }
 static bool pasteRequested;
+static void defaultControls();
 static std::array<bool,256> typingHeld;
 static void activateShortcut();
 static UINT binding(const wchar_t* section,const wchar_t* key,UINT fallback,UINT max);
@@ -854,12 +866,18 @@ static UINT physicalKey(UINT vk,DWORD scan,DWORD flags,bool down){
     if(opened || ownsHold || editingRow || editingControl || enteringNumber || captured[VK_RIGHT] || rightUsedClosed())return vk;
     return VK_NUMPAD6;
 }
+// Story mode: the game gets every press whole. One the radio had already taken keeps its repeats and its release here.
+static bool storyPasses(UINT vk,bool down) {
+    if(vk && vk==storyKey) {if(!down) storyKey=0;return true;}
+    return storyMode && (vk>=captured.size() || (!captured[vk] && !typingHeld[vk] && !responseHeld[vk]));
+}
 static LRESULT CALLBACK keyInput(int code,WPARAM msg,LPARAM data) {
     if (code==HC_ACTION) {
         auto k=reinterpret_cast<const KBDLLHOOKSTRUCT*>(data);
         bool down=msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN;
         if(down && !(k->flags&LLKHF_INJECTED)) padInUse=false;
-        if (offerReply(k->vkCode,down) || editKey(k->vkCode,down) || capture(physicalKey(k->vkCode,k->scanCode,k->flags,down),down)) return 1;
+        if (!storyPasses(k->vkCode,down) &&
+            (offerReply(k->vkCode,down) || editKey(k->vkCode,down) || capture(physicalKey(k->vkCode,k->scanCode,k->flags,down),down))) return 1;
     }
     return CallNextHookEx(nullptr,code,msg,data);
 }
@@ -877,7 +895,7 @@ static LRESULT CALLBACK mouseInput(int code,WPARAM msg,LPARAM data) {
                 break;
         }
         bool down=msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN || msg==WM_MBUTTONDOWN || msg==WM_XBUTTONDOWN;
-        if (vk && capture(vk,down)) return 1;
+        if (vk && !storyPasses(vk,down) && capture(vk,down)) return 1;
     }
     return CallNextHookEx(nullptr,code,msg,data);
 }
@@ -938,10 +956,23 @@ static const wchar_t* sendNewSpot(const patrol::WheelContext& stopShown,bool use
     } else if(patrol::sendWheel(patrol::Action::FindNewSpot,stopShown)) record("Traffic stop / new spot / requested from radio");
     return nullptr;
 }
+// The game does not say whether the phone is up; it is known only from the keys that open and close it. Closed in another
+// way it would keep the radio and every prompt away, so it also ends when nobody browses it, or when the radio is asked twice.
+static ULONGLONG phoneAsked=0;
+static void keepPhone(ULONGLONG now,bool browsed) {
+    static ULONGLONG last=0;
+    if(!phoneRequested) {last=0;return;}
+    if(!last || browsed) last=now;
+    else if(now-last>30000) {phoneRequested=false;phoneCleared=true;last=0;}
+}
 static void toggle(Page target) {
     bool inTools=menu==Page::Tools || menu==Page::Dial || menu==Page::Coordinates;
     if (opened && inTools==(target==Page::Tools)) { closeRadio(); return; }
-    if (phoneRequested) { inform(L"Put the phone away before opening the menu."); return; }
+    if (phoneRequested) {
+        const ULONGLONG now=GetTickCount64();
+        if(now-std::exchange(phoneAsked,now)>=5000) { inform(L"Put the phone away first, or press again to open the menu."); return; }
+        phoneRequested=false;phoneCleared=true;phoneAsked=0;
+    }
     if (!page) { inform(L"LARP trainer input is unavailable or incompatible. Check the launcher build."); return; }
     if (!ownsHold && InterlockedCompareExchange(&page->open,1,0)!=0) {
         inform(L"Close the other trainer menu first."); return;
@@ -1052,6 +1083,20 @@ static void startGuide(const patrol::RowGuide& guide) {
     guiding=gpsStatus==gps::Result::Waiting;
     if(guiding) sayGuide(L"");
     else finishGuide(gpsStatus);
+}
+// Driving off with a prisoner: where the jail is, once per ride. A call keeps its own route until it is cleared.
+enum class JailWay { Untold,Told,Routed };
+static JailWay jailWay=JailWay::Untold;
+static void guideToJail(bool aboard) {
+    if(!aboard) {jailWay=JailWay::Untold;return;}
+    if(jailWay==JailWay::Routed || opened || phoneRequested || moving || gpsStatus!=gps::Result::Idle)return;
+    const bool onCall=assignedWaypoint || state>=State::Offer;
+    if(onCall && jailWay==JailWay::Told)return;
+    const auto guide=patrol::rowGuide(patrol::Action::Book,officerAt);
+    if(!guide.go)return; // there already, or the place is unknown
+    jailWay=onCall?JailWay::Told:JailWay::Routed;
+    if(onCall) {guideText=guide.why;sayGuide(L" Follow the lock icon on your map.");}
+    else startGuide(guide);
 }
 // [Callouts] in Florinida FR.ini. Applies to automatic and random offers only.
 static constexpr std::pair<Incident,const wchar_t*> calloutKeys[]{
@@ -1299,6 +1344,8 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
         case Tool::LightSetting: changeLightSetting(item.arg); return;
         case Tool::BodyCam: toggleBodyCam(); return;
         case Tool::Tutorial: tutorial::toggle(); return;
+        case Tool::DefaultControls: defaultControls(); return;
+        case Tool::StoryMode: setStory(true); return;
         case Tool::RadarLimit:
             radarLimitStep=(radarLimitStep+1)%std::size(radarLimits);
             patrol::setRadarLimit(radarLimits[radarLimitStep]);
@@ -1576,6 +1623,7 @@ static void drawHud(HWND game) {
         if(!hudVisible || now>=nextStatusPaint) {paintMenu(game);nextStatusPaint=now+250;}
     } else clearHud();
 }
+#include "story-mode.inc"
 static void tick() {
     sendReflectedLight();
     bool assigned=state==State::Offer || state==State::EnRoute || state==State::Scene || state==State::Reported;
@@ -1675,7 +1723,7 @@ static void tick() {
         if(state!=State::Off) logTransmission(reply);
         // A search of a full car lists more than the line holds.
         char event[400]; _snprintf_s(event,_TRUNCATE,"Police services / %ls",reply.c_str()); record(event);
-        showServiceReply(reply);
+        if(!storyMode) showServiceReply(reply);
     }
     if(gpsStatus==gps::Result::Waiting) {
         float z=0;
@@ -1726,6 +1774,7 @@ static void tick() {
         page=next;
     }
     radioAudio.tick();
+    if(storyTick(game,page?InterlockedCompareExchange(&page->buttons,0,0):0)) return;
     static bool emergencyInWorld=false;
     if(!wasFocused) emergencyInWorld=false;
     static ULONGLONG nextPickup=0;
@@ -1770,6 +1819,7 @@ static void tick() {
                 stop().incident==Incident::StoreAlarm?(dispatchSites::exteriorShop(stop().destination)?L"On scene. Intercept the suspects outside.":L"On scene. Approach the 24/7 on foot."):L"On scene. Check the radio for your assignment.");
         } else routeDistance.clear();
         if(nearPickup!=nearby) { nearPickup=nearby;  }
+        guideToJail(inWorld && state!=State::Off && patrol::prisonerAboard());
         nearGas=inWorld && state!=State::Off && patrol::gasServiceAvailable();
     }
     if(shown!=Tool::None && GetTickCount64()>=nextXYZ) {
@@ -1817,6 +1867,11 @@ static void tick() {
     if (!opened && !ownsHold && !wheelBusy) {
         if (edge(Phone)) phoneRequested=true;
         else if (edge(PhoneBack)) phoneRequested=false;
+    }
+    {
+        bool browsed=(pad&(XINPUT_GAMEPAD_DPAD_UP|XINPUT_GAMEPAD_DPAD_DOWN|XINPUT_GAMEPAD_DPAD_LEFT|XINPUT_GAMEPAD_DPAD_RIGHT))!=0;
+        if(phoneRequested)for(const int key:{VK_UP,VK_DOWN,VK_LEFT,VK_RIGHT,VK_RETURN})browsed=browsed || (GetAsyncKeyState(key)&0x8000)!=0;
+        keepPhone(inputNow,browsed);
     }
     static patrol::TargetPrompt displayed;
     const auto lastShown=displayed;
@@ -1975,7 +2030,7 @@ static void tick() {
     if(tap==QuickTackle && !tackleSent)
         record(opened || !patrolShortcutsEnabled()?"Tackle / key / refused at dispatch / menu open, off duty or phone":
                                                    "Tackle / key / dropped / other input handled this tick");
-    if(std::exchange(phoneCleared,false))record("Tackle / key / stale phone latch cleared");
+    if(std::exchange(phoneCleared,false))record("Phone / stale latch cleared");
     if(const char* miss=std::exchange(talkMiss,nullptr))record(miss);
     // 0.8.1: Esc was reported not to cancel. Shows whether the editor closed, and how.
     static bool wasEditing=false;
@@ -2031,6 +2086,32 @@ static bool resolvePadConflict(Control c,const char* name){
     chords[c]=0;
     return true;
 }
+// The player's own controls from the settings file, and the shipped ones where it says nothing.
+static void loadControls() {
+    emergencyKey=keyboardBinding(L"EmergencyAssist",VK_END);
+    const UINT defaults[]{'T',VK_UP,VK_DOWN,VK_RIGHT,VK_LEFT,VK_UP,VK_BACK,0,0,VK_OEM_PERIOD,'E',
+        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9,tackleDefault,readyDefault,VK_NUMPAD7,radialDefault};
+    const UINT pads[Count]{0xc0,1,2,8,4,1,0x2000,0,0,0x0180,0,
+        0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB,0,0,0,0,
+        XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_LEFT_THUMB};
+    static_assert(std::size(defaults)==Count);
+    for (size_t i=0;i<Count;++i) {
+        keys[i]=keyboardBinding(controlNames[i],defaults[i]);
+        chords[i]=binding(L"Controller",controlNames[i],pads[i],65535);
+    }
+    // Saved radio pad shortcuts load first so the new Action wheel chord gives way to them.
+    const UINT radialPad=std::exchange(chords[Radial],0u);
+    loadRowBindings();
+    chords[Radial]=radialPad;
+    refreshControlLabels();
+    selectAlt=keyboardBinding(L"SelectAlt",VK_RETURN);
+    selectMouse=keyboardBinding(L"SelectMouse",VK_LBUTTON);
+    resolveTackleConflict();
+    resolveReadyConflict();
+    resolveKeyConflict(QuickLock,"Radar lock");
+    resolveKeyConflict(Radial,"Action wheel");
+    resolvePadConflict(Radial,"Action wheel");
+}
 static void loadCallouts() {
     bool offered=false;
     for(size_t at=0;at<std::size(calloutKeys);++at){
@@ -2055,38 +2136,18 @@ static DWORD WINAPI run(void* module) {
     autoBackup=binding(L"Dispatch",L"AutoBackup",0,1)!=0;
     bodyCam.on=binding(L"BodyCam",L"On",0,1)!=0;
     tutorial::running=binding(L"Tutorial",L"Done",0,1)==0;
+    storyMode=binding(L"Mode",L"Story",0,1)!=0;
+    patrol::setPoliceOff(storyMode);
     radarLimitStep=binding(L"Radar",L"AutoLock",0,UINT(std::size(radarLimits)-1));
     patrol::setRadarLimit(radarLimits[radarLimitStep]);
     // New keys only; the legacy brightness value is never read. Missing means Off.
     lightLevels=ffrlight::packLevels(binding(L"Lighting",L"ReflectedBrightness",0,ffrlight::brightnessCount-1),
         binding(L"Lighting",L"ReflectedRange",ffrlight::defaultRange,ffrlight::rangeCount-1));
-    emergencyKey=keyboardBinding(L"EmergencyAssist",VK_END);
     emergencyHoldMs=binding(L"Dispatch",L"EmergencyHoldMs",1200,10000);
     welfareIdleMinutes=(std::max)(1u,binding(L"Dispatch",L"WelfareIdleMinutes",5,60));
     terminal::hearingMinutes=(std::max)(1u,binding(L"MDT",L"HearingDelayMinutes",5,10080));
     patrol::init((HMODULE)module,directory);
-    const UINT defaults[]{'T',VK_UP,VK_DOWN,VK_RIGHT,VK_LEFT,VK_UP,VK_BACK,0,0,VK_OEM_PERIOD,'E',
-        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9,tackleDefault,readyDefault,VK_NUMPAD7,radialDefault};
-    const UINT pads[Count]{0xc0,1,2,8,4,1,0x2000,0,0,0x0180,0,
-        0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB,0,0,0,0,
-        XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_LEFT_THUMB};
-    static_assert(std::size(defaults)==Count);
-    for (size_t i=0;i<Count;++i) {
-        keys[i]=keyboardBinding(controlNames[i],defaults[i]);
-        chords[i]=binding(L"Controller",controlNames[i],pads[i],65535);
-    }
-    // Saved radio pad shortcuts load first so the new Action wheel chord gives way to them.
-    const UINT radialPad=std::exchange(chords[Radial],0u);
-    loadRowBindings();
-    chords[Radial]=radialPad;
-    refreshControlLabels();
-    selectAlt=keyboardBinding(L"SelectAlt",VK_RETURN);
-    selectMouse=keyboardBinding(L"SelectMouse",VK_LBUTTON);
-    resolveTackleConflict();
-    resolveReadyConflict();
-    resolveKeyConflict(QuickLock,"Radar lock");
-    resolveKeyConflict(Radial,"Action wheel");
-    resolvePadConflict(Radial,"Action wheel");
+    loadControls();
     {
         // Effective Tackle binding on load: a legacy profile has no QuickTackle line.
         const bool saved=GetPrivateProfileIntW(L"Keyboard",L"QuickTackle",-1,settingsPath.c_str())!=UINT(-1);
@@ -2139,6 +2200,7 @@ static DWORD WINAPI run(void* module) {
     if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
         record("Dispatch / Pocket TTS voice bank loaded");
     record("Florinida FR 1.0.0 / OFF DUTY / D3D12 menu");
+    if(storyMode) record("Mode / story / police off since the last session");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }

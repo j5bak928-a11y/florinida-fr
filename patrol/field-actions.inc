@@ -73,6 +73,11 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
         return {};
     };
     const auto aimed=focus?*focus:fieldTarget();
+    // The casualty in focus a moment ago, under every live check again. Looking at another person leaves them.
+    if(lastHurt.valid() && !(aimed.valid() && exists(aimed) && IS_ENTITY_A_PED(aimed))){
+        const auto still=person(lastHurt,true);
+        if(still.action==Action::RequestEMS || still.action==Action::Coroner)return still;
+    }
     if(aimed.valid()){
         if(!exists(aimed))return {};
         if(IS_ENTITY_A_PED(aimed))return person(aimed,true);
@@ -86,11 +91,6 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
             }
             return recovery;
         }
-    }
-    // The casualty in focus a moment ago, under every live check again.
-    if(!aimed.valid() && lastHurt.valid()){
-        const auto still=person(lastHurt,true);
-        if(still.action==Action::RequestEMS || still.action==Action::Coroner)return still;
     }
     // Deliberate targeting was handled above. Skip broad searches near
     // downed incident actors while the engine changes their state.
@@ -116,6 +116,7 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
 }
 struct CasualtyGuard {
     ULONGLONG quietUntil=0;
+    ULONGLONG besideUntil=0; // standing beside them, the aim may drift for longer, also over a car
     bool wasFocused=false;
     Ped lastCasualty{};
     Entity lastBare{}; // the focused person last logged as having no field option
@@ -134,7 +135,8 @@ struct CasualtyGuard {
         // is resolved again, for one grace period after the last real sighting.
         const bool quiet=nearbyBody || now<quietUntil;
         if(!person && (target.valid() || !quiet))found=recoveryUnit.markCandidate(me,quiet,target);
-        const Ped blink=!target.valid() && now<quietUntil?lastCasualty:Ped{};
+        const bool beside=!person && now<besideUntil && exists(lastCasualty) && closeTo(me,lastCasualty,3.f);
+        const Ped blink=beside || (!target.valid() && now<quietUntil)?lastCasualty:Ped{};
         const auto hint=resolveField(me,generation,found,nearbyBody || (wasFocused && now<quietUntil),target,nullptr,blink);
         const bool casualty=hint.action==Action::RequestEMS || hint.action==Action::Coroner;
         // Once per focused person: why Request ID and Talk are not offered.
@@ -159,7 +161,7 @@ struct CasualtyGuard {
         }
         if(casualty && !blink.valid()){
             if(now>=quietUntil)fleetSample(person?"Field / focused casualty":"Field / tracked casualty");
-            wasFocused=person;quietUntil=now+1250;
+            wasFocused=person;quietUntil=now+1250;besideUntil=now+6000;
         }
         return hint;
     }
