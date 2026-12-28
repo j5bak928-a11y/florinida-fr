@@ -15,6 +15,8 @@
         Vector3 parked;                // the second vehicle, standing still; 1e6 for none
         bool mustPark;
         float wallTo;                  // a wall along the road edge up to this y; -1e9 for none
+        bool inLane=false;             // nowhere to leave the road: it stops in its lane
+        float crossing=1e9f;           // a cross street here; 1e9 for none
     };
     static Road road;
     enum class Order { Lane,Point,Park };
@@ -26,7 +28,7 @@
         const auto blank=[]{std::fill(std::begin(ret),std::end(ret),0);};
         switch(current){
             case 0x34DBCCABDC3002B3ull:{ // one straight road, heading north
-                const Vector3 node{0,arg(0).y,0,0};const float north=0.f;
+                const Vector3 node{0,arg(0).y,0,0};const float north=std::abs(arg(0).y-road.crossing)<8.f?1.5708f:0.f;
                 memcpy(reinterpret_cast<void*>(args.at(2)),&node,sizeof(node));
                 memcpy(reinterpret_cast<void*>(args.at(3)),&north,sizeof(north));
                 blank();ret[0]=1;return ret;
@@ -61,8 +63,10 @@
         }
         return ::call();
     };
-    struct Drive { bool parked=false;Vector3 rest{};double seconds=0;float fastestSide=0; };
+    struct Drive { bool parked=false;Vector3 rest{};double seconds=0;float fastestSide=0;bool hazards=false;std::wstring said; };
+    const auto spoken=[]{std::wstring last;for(auto line=result();!line.empty();line=result())last=line;return last;};
     const auto drive=[&](float speed){
+        spoken();
         Drive result;
         order=Order::Lane;goal={};padPosition={0,15.f,0,0};trafficSpeed=speed;parkingBrake=false;fleetSamples.clear();
         TrafficStop stop;
@@ -84,6 +88,8 @@
             result.parked=stop.parked;
         }
         result.rest=padPosition;result.seconds=double(clock-begun)/1000;
+        result.hazards=std::any_of(fleetSamples.begin(),fleetSamples.end(),[](const std::string& s){return s.find("parked hazards requested")!=std::string::npos;});
+        result.said=spoken();
         if(result.parked)expect(takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
         stop.end();while(takeUnitEvent()){}
         return result;
@@ -98,7 +104,7 @@
         {"car parked at 76 m",3.f,1e9f,0,{5.5f,76.f,0,0},true,-1e9f},
         {"car parked at 135 m",3.f,1e9f,0,{5.5f,135.f,0,0},true,-1e9f},
         {"wall that ends at 90 m",3.f,1e9f,0,none,true,90.f},
-        {"steep bank beside the road",3.f,1e9f,.6f,none,false,-1e9f},
+        {"steep bank beside the road",3.f,1e9f,.6f,none,true,-1e9f,true},
     };
     for(const auto& r:roads)for(const float speed:{8.f,15.f,25.f}){
         road=r;
@@ -108,6 +114,21 @@
         printf("Pull-over drive / %s / %.0f m/s / %s at %.1f m right, %.0f m on, after %.0f s\n",r.name,speed,d.parked?"parked":"still moving",d.rest.x,d.rest.y-15.f,d.seconds);
         if(r.mustPark)expect(d.parked);
         if(!d.parked)continue;
+        if(r.inLane){
+            // Upright in its own lane with the hazards on, and the player is told so.
+            const auto stoppedInLane=[&](const Drive& s){
+                expect(std::abs(s.rest.x)<.5f && s.seconds<=60 && s.hazards);
+                expect(s.said.find(L"stopped in the lane")!=std::wstring::npos);
+            };
+            stoppedInLane(d);
+            // Never in or just before a junction: a cross street where it just stopped moves the stop on.
+            road.crossing=d.rest.y;
+            const auto past=drive(speed);
+            printf("Pull-over drive / %s, cross street at %.0f m / %.0f m/s / %s %.0f m on\n",r.name,d.rest.y-15.f,speed,past.parked?"parked":"still moving",past.rest.y-15.f);
+            expect(past.parked);
+            if(past.parked){stoppedInLane(past);expect(past.rest.y>road.crossing+12.f || past.rest.y<road.crossing-30.f);}
+            continue;
+        }
         // Out of the lane, clear of the wall and of the parked car. Never on a bank.
         expect(d.rest.x-body>=r.edge-1.9f && d.rest.x<=r.edge+11.f);
         expect(d.rest.y>r.wallTo || d.rest.x+body<r.edge);

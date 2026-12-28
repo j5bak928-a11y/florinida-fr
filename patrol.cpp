@@ -71,6 +71,7 @@ std::atomic<ULONGLONG> photoStamp{0},printerStamp{0};
 BreathView breathView;                    // under gate
 std::vector<Vector3> evidencePoints;      // script fiber: open evidence close enough for an icon
 std::wstring searchPerson(Ped who);       // patrol/evidence.inc
+bool personSearched(Ped who);
 std::wstring searchVehicle(Ped me,Vehicle car);
 int bloodAlcohol(Ped who);                      // hundredths of a percent, the same all shift
 std::wstring breathTestLocked(Ped who,int bac); // gate held, returns the reading

@@ -3486,6 +3486,45 @@ evidenceDesk.clear();
             unit.car=car;unit.crew=unitDriver;unit.shiftId=shift;unit.phase=Responders::Phase::Working;unit.expires=GetTickCount64()+60000;
             padPosition.x=90.f;expect(ask()==L"The officer's car is too far away." && unit.car==car);
             padPosition.x=12.f;
+            {
+                // Beside that officer: the next order as a walk-up prompt on them, one at a time, without the radio.
+                const auto aim=std::exchange(aimed,Ped{});const auto searched=std::exchange(evidenceDesk.searched,{});
+                const auto tasks=freezeOwnsTasks;const auto inCar=std::exchange(officerCar,Vehicle{});
+                const auto beside=[&]{return walkUpTarget(player,shift,true);};
+                const auto offers=[&](Action a,const char* caption){
+                    const auto h=beside();
+                    return h.action==a && h.ped==unitDriver && h.walkUp && h.native && !strcmp(WorldInteraction::walkUpLabel(h),caption);
+                };
+                pickupOfficerPosition={1.5f,0,0,0};pickupPrisonerPosition={4.f,0,0,0};
+                stage=Custody::Stopped;cuffs=false;freezeOwnsTasks=true;
+                expect(offers(Action::PartnerCuff,"Officer: cuff them"));
+                const auto sent=walkUpRequest(beside());
+                expect(sent && sent->action==Action::PartnerCuff && act(*sent,player)==L"Officer moving in to cuff the subject.");
+                expect(beside().action==Action::Release); // under way: nothing more to press
+                unit.order.reset();
+                // Next to the person themselves, their own prompt stays. Out of reach or aiming, none of the officer's.
+                pickupPrisonerPosition={1.f,0,0,0};expect(beside().action==Action::Cuff && beside().ped==civilian);
+                pickupPrisonerPosition={4.f,0,0,0};
+                pickupOfficerPosition.x=3.f;expect(beside().action==Action::Release);pickupOfficerPosition.x=1.5f;
+                aimed=civilian;expect(beside().action==Action::Release);
+                aimed=unitDriver;expect(offers(Action::PartnerCuff,"Officer: cuff them"));aimed={}; // looking at the officer is no reason to hide it
+                pickupPrisonerPosition.x=60.f;expect(beside().action==Action::Release);pickupPrisonerPosition.x=4.f;
+                // Cuffed: one search, then the drive to jail, through the radio's charge form.
+                stage=Custody::Cuffed;cuffs=true;
+                expect(offers(Action::PartnerSearch,"Officer: search them"));
+                expect(walkUpRequest(beside()) && walkUpRequest(beside())->action==Action::PartnerSearch);
+                evidenceDesk.remember(civilian,evidence::Person,L"Nothing found.");
+                expect(offers(Action::PartnerTransport,"Officer: take to jail") && !walkUpRequest(beside()));
+                // Never an order that could only be refused.
+                padPosition.x=90.f;expect(beside().action==Action::Release);padPosition.x=12.f;
+                stage=Custody::None;expect(beside().action==Action::Release);stage=Custody::Cuffed;
+                const FieldHint nothing{},casualty{Action::RequestEMS,civilian,{},L"Call EMS for this person",shift};
+                expect(walkUpWins(beside(),nothing) && !walkUpWins(beside(),casualty));
+                officerCar=car;expect(beside().action==Action::Release);officerCar=inCar;
+                aimed=aim;evidenceDesk.searched=searched;freezeOwnsTasks=tasks;
+                pickupOfficerPosition={8.f,0,0,0};pickupPrisonerPosition={1.f,0,0,0};
+                puts("Walk-up prompts on the backup officer: cuff, search, take to jail, one at a time and only when they can do it.");
+            }
             expect(ask()==L"Officer is taking the prisoner to jail in their patrol car.");
             expect(!unit.car.valid() && transportUnit.car==car && transportUnit.driver==unitDriver && spawnedModel==spawnedBefore);
             expect(transportUnit.handoff==PickupUnit::Handoff::Collecting && pickupSubject==civilian && stage==Custody::Cuffed);

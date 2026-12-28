@@ -1497,6 +1497,33 @@ struct Responders {
                 return L"Backup is still on the way.";
         return L"No backup officer on scene. Request patrol backup first.";
     }
+    // Why this officer cannot drive the prisoner to jail now; nullptr when they can.
+    const wchar_t* driveProblem(const Unit& u,Ped me) const {
+        if(stage!=Custody::Cuffed && stage!=Custody::Dragging)return L"Take the prisoner out of the car first.";
+        if(!closeTo(me,suspect,30.f) || GET_INTERIOR_FROM_ENTITY(suspect))return L"Bring the prisoner outside, near the officer.";
+        if(custodyCarry.owns(suspect) || Escort::downed(suspect) || Escort::busy(suspect) || Escort::heldBy(me)==suspect)
+            return L"Wait for the prisoner to stand before handing them over.";
+        if(!closeTo(u.car,suspect,45.f))return L"The officer's car is too far away.";
+        if(u.patrolKit && u.patrolKit->bike())return L"This officer came on a motorcycle. Request prisoner pickup instead.";
+        if(IS_ENTITY_DEAD(u.car) || GET_ENTITY_SPEED(u.car)>1.f || !IS_VEHICLE_SEAT_FREE(u.car,-1))return L"The officer's car is not ready.";
+        return nullptr;
+    }
+    // The next order for the backup officer the player stands beside. Action::Release: nothing they could do now.
+    struct NextOrder { Action action=Action::Release;Ped crew{}; };
+    NextOrder nextOrder(Ped me){
+        const auto* u=partner(me);
+        if(!u || u->order || !closeTo(me,u->crew,2.5f))return {};
+        const auto give=[&](Action action){return NextOrder{action,u->crew};};
+        const bool mine=officer==me && subjectOnGround(suspect) && closeTo(me,suspect,40.f);
+        if(stage==Custody::Stopped)return mine?give(Action::PartnerCuff):NextOrder{};
+        if(stage==Custody::Cuffed && mine){
+            if(!personSearched(suspect))return give(Action::PartnerSearch);
+            return transportUnit.car.valid() || driveProblem(*u,me)?NextOrder{}:give(Action::PartnerTransport);
+        }
+        if(stage==Custody::None && canSelectFrozen(me))for(const auto& next:otherStops)
+            if(next.owner==me && subjectOnGround(next.person) && closeTo(me,next.person,40.f))return give(Action::PartnerCuff);
+        return {};
+    }
     std::wstring orderPartner(Ped me,unsigned generation,Action action){
         auto* u=partner(me);
         if(!u)return noPartner();
@@ -1519,13 +1546,7 @@ struct Responders {
     std::wstring partnerTransport(Ped me,unsigned generation){
         auto* u=partner(me);
         if(!u)return noPartner();
-        if(stage!=Custody::Cuffed && stage!=Custody::Dragging)return L"Take the prisoner out of the car first.";
-        if(!closeTo(me,suspect,30.f) || GET_INTERIOR_FROM_ENTITY(suspect))return L"Bring the prisoner outside, near the officer.";
-        if(custodyCarry.owns(suspect) || Escort::downed(suspect) || Escort::busy(suspect) || Escort::heldBy(me)==suspect)
-            return L"Wait for the prisoner to stand before handing them over.";
-        if(!closeTo(u->car,suspect,45.f))return L"The officer's car is too far away.";
-        if(u->patrolKit && u->patrolKit->bike())return L"This officer came on a motorcycle. Request prisoner pickup instead.";
-        if(IS_ENTITY_DEAD(u->car) || GET_ENTITY_SPEED(u->car)>1.f || !IS_VEHICLE_SEAT_FREE(u->car,-1))return L"The officer's car is not ready.";
+        if(const auto* why=driveProblem(*u,me))return why;
         auto reply=transportUnit.adopt(me,generation,u->car,u->crew);
         if(!transportUnit.car.valid())return reply;
         // The transport owns the officer and the car from here on.

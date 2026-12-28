@@ -41,7 +41,9 @@ FieldHint walkUpTarget(Ped me,unsigned generation,bool duty){
         h.walkUp=h.placed=true;h.at=at;h.key=key;return h;
     };
     if(duty){
-        if(stage==Custody::Arresting || tackle.step!=Tackle::Step::None || resistance.variant || fieldTarget().valid())return {};
+        if(stage==Custody::Arresting || tackle.step!=Tackle::Step::None || resistance.variant)return {};
+        const auto next=responders.nextOrder(me);
+        if(const auto focus=fieldTarget();focus.valid())return next.action!=Action::Release && focus==next.crew?person(next.action,next.crew):FieldHint{};
         if(officer==me && (stage==Custody::Dragging || stage==Custody::Cuffed || stage==Custody::Seated)){
             const auto held=contextFor(me,Entity{});
             if(held.target==suspect && (held.mask&BookPrompt))return person(Action::Book,suspect);
@@ -52,8 +54,14 @@ FieldHint walkUpTarget(Ped me,unsigned generation,bool duty){
                 return seat;
             }
         }
-        if(const auto stopped=frozenInReach(me);stopped.valid())return person(Action::Cuff,stopped);
-        if(const auto prisoner=wheelPrisoner(me);prisoner.valid())
+        const auto stopped=frozenInReach(me),prisoner=wheelPrisoner(me);
+        // The backup officer beside us takes the next step instead, unless our own subject stands closer.
+        if(next.action!=Action::Release){
+            const auto own=stopped.valid()?stopped:prisoner;
+            if(!own.valid() || distance(position(me),position(next.crew))<distance(position(me),position(own)))return person(next.action,next.crew);
+        }
+        if(stopped.valid())return person(Action::Cuff,stopped);
+        if(prisoner.valid())
             return person(evidenceDesk.before(prisoner,evidence::Person)?Action::Drag:Action::Search,prisoner); // one search, then the escort
         if(evidenceDesk.job(me)==Action::TakeBags){
             const auto car=evidenceDesk.ownTrunk(me);
@@ -75,7 +83,8 @@ FieldHint walkUpTarget(Ped me,unsigned generation,bool duty){
 bool walkUpWins(const FieldHint& walk,const FieldHint& field){
     switch(walk.action){
         case Action::Seat: case Action::Book:return true;
-        case Action::Cuff: case Action::Drag: case Action::Search:return field.action!=Action::RequestEMS && field.action!=Action::Coroner;
+        case Action::Cuff: case Action::Drag: case Action::Search:
+        case Action::PartnerCuff: case Action::PartnerSearch: case Action::PartnerTransport:return field.action!=Action::RequestEMS && field.action!=Action::Coroner;
         case Action::CollectEvidence:
             if(!evidenceDesk.bags && field.label)return false; // pressing it could only say to fetch bags
             [[fallthrough]];
@@ -94,7 +103,8 @@ FieldHint fieldWalkUp(Ped me,const FieldHint& field,const TargetPrompt& rows){
     h.native=h.walkUp=true;
     return h;
 }
-// The press as an ordinary request, rechecked by its handler. Nothing for Book and station points: the radio opens their page.
+// The press as an ordinary request, rechecked by its handler. Nothing for Book, the officer's
+// drive to jail and station points: the radio opens their page.
 std::optional<Request> walkUpRequest(const FieldHint& press){
     Request r{press.action,0,press.generation};
     switch(press.action){
@@ -103,6 +113,7 @@ std::optional<Request> walkUpRequest(const FieldHint& press){
         case Action::AskID:r.target=press.ped;r.fromWheel=true;return r; // askID() checks the window again
         case Action::RequestEMS:r.target=press.ped;return r;
         case Action::Seat:r.target=press.ped;r.doorCar=press.car;r.key=press.key;r.aimed=true;return r;
+        case Action::PartnerCuff: case Action::PartnerSearch:return r; // responders.orderPartner() finds both again
         case Action::TakeBags: case Action::Photograph: case Action::CollectEvidence:return r;
         default:return std::nullopt;
     }

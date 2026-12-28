@@ -1869,8 +1869,9 @@ static void tick() {
         openStationPoint(patrol::Site(walkPress.key));
         if(opened)padDrain=true; // the button that answered the prompt must not choose a row
     }
-    else if(!opened && !phoneRequested && state!=State::Off && walkPress.action==patrol::Action::Book) {
-        terminal::beginBooking(patrol::Action::Book,walkPress.ped);
+    else if(!opened && !phoneRequested && state!=State::Off && (walkPress.action==patrol::Action::Book || walkPress.action==patrol::Action::PartnerTransport)) {
+        // The officer's prompt stands on the officer: the form opens for the current prisoner.
+        terminal::beginBooking(walkPress.action,walkPress.action==patrol::Action::Book?walkPress.ped:Ped{});
         if(opened)padDrain=true;
     }
     else if(edge(Toggle) || edge(ToolsToggle)) toggle(edge(Toggle)?(patrol::trafficStopActive()?Page::Traffic:

@@ -95,7 +95,7 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | E at the motor pool | Choose a patrol vehicle |
 | E at Arrow Gas | Stop in the service area as the driver to repair and refuel |
 | Hold End for 1.2 seconds | Request emergency assistance |
-| The game's own prompt / F on foot | The next step beside you, without aiming: cuff someone you froze, escort, seat at a free car door, book at jail, photograph and collect evidence, take or store evidence at your trunk, and use station points. It also offers a first search of your prisoner, EMS for an injured person beside you and a passenger's ID. Strangers still need aim. |
+| The game's own prompt / F on foot | The next step beside you, without aiming: cuff someone you froze, escort, seat at a free car door, book at jail, photograph and collect evidence, take or store evidence at your trunk, and use station points. It also offers a first search of your prisoner, EMS for an injured person beside you and a passenger's ID. Beside a backup officer on foot it gives their next order: cuff, search or take to jail. Strangers still need aim. |
 | RMB or LT/L2 | Focus a person for context actions |
 | Space / F / R at the focus prompts | Freeze or Cuff / Request ID / Talk. The game draws these prompts, so follow the key shown. |
 | H | Also starts Talk with a person who can answer, unless you have bound H to something else |
@@ -139,7 +139,7 @@ Calls appear 200 m to 1.25 km from you, anywhere on the map. In Key Lento, Stole
 
 Use **Driver and vehicle** to order occupants out, search them or inspect the cabin and trunk. Vehicle contents are simulated. Use **Talk to person**, the wheel or the Talk prompt for interviews. Choices appear in a list beside the person and replies appear as subtitles. The conversation changes with the person's role. **End traffic stop** releases a compliant driver.
 
-With emergency lights on, starting a stop gives two short siren bursts and turns off a constant siren. If the parked car is in a bad place, choose **Find a new spot** on the Traffic stop page, or on the wheel from the driver's seat. To choose the place yourself, set a waypoint ahead of the driver and select **Use GPS pin for stop**. Both rows appear only while the stop can be moved.
+With emergency lights on, starting a stop gives two short siren bursts and turns off a constant siren. Where a driver finds nowhere to pull over for about 30 seconds, such as beside a long steep bank, they stop in the lane with hazards on, away from junctions and bends. Watch for traffic there. If the parked car is in a bad place, choose **Find a new spot** on the Traffic stop page, or on the wheel from the driver's seat. To choose the place yourself, set a waypoint ahead of the driver and select **Use GPS pin for stop**. Both rows appear only while the stop can be moved.
 
 Each new stop has a 30% flight chance. Retrying the same driver and vehicle within a minute preserves the previous decision. **ALPR and lidar** show patrol speed and front and rear readings. Scanning starts off. Plate checks can be sent over the radio or opened in the MDT. Set **Radar auto lock** on the Traffic stop page to a limit, and the first car above it is locked with its plate.
 

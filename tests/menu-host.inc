@@ -67,6 +67,19 @@ static void checkHostMenu(bool vodka) {
                 walk(patrol::MotorPool);require(opened && menu==page_); // a late press never closes or switches an open radio
                 closeRadio();tick();
             }
+            // Beside the prisoner or the backup officer: the charge form, for the prisoner, with the order that was shown.
+            const Ped prisoner{901,1},backup{902,1};
+            const auto person=[&](patrol::Action action,Ped anchor){
+                patrol::FieldHint h{action,anchor,{},L"Walk-up",1,true};h.walkUp=true;
+                patrol::walkUpForTest=h;tick();
+            };
+            patrol::prisonerForTest=prisoner;
+            person(patrol::Action::PartnerTransport,backup);
+            require(opened && menu==Page::MDT && terminal::screen()==terminal::Screen::Booking);
+            require(terminal::bookingAction==patrol::Action::PartnerTransport && terminal::bookingTarget==prisoner);
+            closeRadio();tick();
+            person(patrol::Action::Book,prisoner);require(opened && terminal::bookingAction==patrol::Action::Book && terminal::bookingTarget==prisoner);
+            closeRadio();tick();patrol::prisonerForTest.reset();
             walk(patrol::Duty);require(!opened); // already on duty
             phoneRequested=true;walk(patrol::MotorPool);require(!opened);phoneRequested=false;
             state=State::Off;walk(patrol::MotorPool);require(!opened);

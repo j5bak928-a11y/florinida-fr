@@ -508,5 +508,6 @@ bool caughtWith(Ped who){
 }
 bool stolenRisk(Vehicle car){return EvidenceDesk::stolen(car) && evidenceDesk.draw(100)<45;}
 std::wstring searchPerson(Ped who){return evidenceDesk.searchPerson(who);}
+bool personSearched(Ped who){return evidenceDesk.before(who,evidence::Person);}
 std::wstring searchVehicle(Ped me,Vehicle car){return evidenceDesk.searchCar(me,car);}
 Action fieldJob(Ped me){return ticketDesk.within(me)?Action::ServeTicket:evidenceDesk.job(me);}

@@ -49,6 +49,9 @@ struct WorldInteraction {
         case Action::Search:return "Search";
         case Action::RequestEMS:return "Call EMS";
         case Action::AskID:return "Request passenger ID";
+        case Action::PartnerCuff:return "Officer: cuff them";
+        case Action::PartnerSearch:return "Officer: search them";
+        case Action::PartnerTransport:return "Officer: take to jail";
         case Action::Seat:return h.key==0?"Seat in front passenger seat":h.key==1?"Seat in rear left":"Seat in rear right";
         case Action::Book:return "Book at jail intake";
         case Action::Photograph:return "Photograph evidence";

@@ -538,6 +538,39 @@ struct TrafficStop {
         if(!planned)return requestedAt+settleLimit;
         return hasShoulder && placeSince>=requestedAt?placeSince+settleLimit:searchBy();
     }
+    // ---- Nowhere to leave the road ----
+    // Beside a long bank or wall the whole search ran out and the driver went back to traffic. After 30 s or 300 m
+    // with no place held the driver stops in the lane instead, hazards on, where that can be seen and is no junction.
+    // Until 60 s only in the lane next to the road's edge.
+    static constexpr ULONGLONG laneStopAfter=30000,anyLaneAfter=60000;
+    static constexpr float laneStopMetres=300.f,laneStopEdge=5.5f;
+    bool laneStop=false;
+    ULONGLONG nextLaneCheck=0;
+    const char* lastLaneRefusal=nullptr;
+    static float haltMetres(float speed){return std::clamp(speed*1.8f,2.f,35.f);}
+    bool laneStopDue(ULONGLONG now) const {
+        return planned && !hasShoulder && !directed && now>=nextLaneCheck && now<searchBy() &&
+            (sinceRequest()>=laneStopAfter || travelled>=laneStopMetres || failedSpots>=planFailures);
+    }
+    // nullptr when the car may come to rest at `rest` in its own lane.
+    const char* laneStopProblem(Vector3 rest,float course) const {
+        problemDetail[0]=0;
+        if(std::abs(std::remainder(GET_ENTITY_HEADING(vehicle)-course,6.283185307f))>looseAngle)return "angled in the lane";
+        for(float dy:{-16.f,-8.f,0.f,8.f,16.f,24.f})if(crossStreet(course,along(rest,course,0,dy)))return "junction";
+        // Traffic from behind has to see it in time.
+        for(float dy:{-20.f,-40.f}){
+            Vector3 node{};float there=0;
+            if(PickupUnit::roadAt(along(rest,course,0,dy),node,there,12.f) &&
+               std::abs(std::remainder(there-course,3.14159265f))>.35f)return "just after a bend";
+        }
+        float w=.95f,l=2.3f;bodyHalf(vehicle,w,l);
+        if(const char* why=crossingProblem(rest,l))return why;
+        if(!spaceFree(vehicle,rest))return "occupied";
+        alignas(16) Vector3 edge{};
+        if(sinceRequest()<anyLaneAfter && vh::invoke<bool>(roadSide,rest,0,&edge) &&
+           std::cos(course)*(edge.x-rest.x)+std::sin(course)*(edge.y-rest.y)>laneStopEdge)return "not the lane next to the edge";
+        return nullptr;
+    }
     // Under an order that takes the car out of its lane.
     bool steering() const {return parking || entranceDrive || insideRecess || (finalApproach && !laneHold && !yieldSince);}
     ULONGLONG haltDeadline(ULONGLONG now) const {
@@ -1802,7 +1835,7 @@ struct TrafficStop {
         lastProgress=GetTickCount64();deadline=lastProgress+searchLimit;nextCheck=0;parked=false;crept=false;creepUntil=0;
         requestedAt=tickAt=lastProgress;traces=0;
         if(planned)deadline=searchBy();
-        arrivalNote[0]=0;openMargin=false;
+        arrivalNote[0]=0;openMargin=false;laneStop=false;nextLaneCheck=0;lastLaneRefusal=nullptr;
         travelFrom=startAt;travelled=0;failedSpots=0;
         if(pursuit) {
             keptVehicle=retainRunner(vehicle);
@@ -1951,16 +1984,31 @@ struct TrafficStop {
             if(!haltIssued){
                 if(planned)waitInTraffic(speed,since,now,officerAtWindow);
                 if(planned && standingForLights(at,speed,now,officerAtWindow))return;
-                if(!hasShoulder)deadline=(std::min)(deadline,searchBy());
+                if(!officerAtWindow && laneStopDue(now)){
+                    nextLaneCheck=now+500;
+                    const float course=roadCourse(vehicle,at,.5f);
+                    if(const char* no=laneStopProblem(along(at,course,0,haltMetres(speed)),course)){
+                        if(lastLaneRefusal!=no){
+                            lastLaneRefusal=no;
+                            char line[160];sprintf_s(line,"Pull-over / can't stop in the lane yet / %s%s",no,problemDetail);
+                            fleetSample(line);
+                        }
+                    }else{
+                        stopIndicating();
+                        laneStop=haltIssued=true;curbHalt=false;deadline=now+15000;
+                        stopLine("nowhere to pull over, stopping in the lane",at);
+                    }
+                }
+                if(!hasShoulder && !haltIssued)deadline=(std::min)(deadline,searchBy());
                 // R13: with no place held, 150 m driven or two failed places end the search as 12 s do.
-                if(!hasShoulder && !officerAtWindow && (failedSpots>=(planned?planFailures:maxFailedSpots) ||
+                if(!hasShoulder && !haltIssued && !officerAtWindow && (failedSpots>=(planned?planFailures:maxFailedSpots) ||
                    travelled>=(planned?planMetres:searchMetres))){
                     char spent[96];
                     sprintf_s(spent,"Pull-over / search spent / %u failed spots / %.0f m driven",failedSpots,travelled);
                     fleetSample(spent);giveUp(at,now);return;
                 }
                 const auto normal=settleBy();
-                const bool late=now>=normal && !insideRecess && !staying;
+                const bool late=now>=normal && !insideRecess && !staying && !haltIssued;
                 if((now>=deadline || late) && !officerAtWindow){
                     if(!hasShoulder || !finalApproach || now>=finishLimit() || !restartBudget(at) ||
                        (late && !finishing(at,now))){
@@ -2250,12 +2298,12 @@ struct TrafficStop {
                 }
             }
             if(!haltIssued && (atShoulder || officerAtWindow)){
-                stopIndicating();haltIssued=true;deadline=haltDeadline(now);curbHalt=atShoulder && !officerAtWindow;
+                stopIndicating();haltIssued=true;laneStop=false;deadline=haltDeadline(now);curbHalt=atShoulder && !officerAtWindow;
                 if(curbHalt){arrivalTrace("halt",at,true);stopLine("braking at roadside",at);}
             }
             if(haltIssued && now>=nextBrake){
                 nextBrake=now+1250;
-                if(speed>stoppedSpeed)BRING_VEHICLE_TO_HALT(vehicle,std::clamp(speed*1.8f,2.f,35.f),4000,FALSE,FALSE);
+                if(speed>stoppedSpeed)BRING_VEHICLE_TO_HALT(vehicle,haltMetres(speed),4000,FALSE,FALSE);
                 if(speed<1.25f && vh::runtime.exists(handbrake)){vh::invoke<void>(handbrake,vehicle,TRUE);brakeHeld=true;}
             }
             if(!haltIssued || speed>stoppedSpeed)stationarySince=0;
@@ -2273,9 +2321,11 @@ struct TrafficStop {
                     if(const char* why=arrivalProblem(at)){rejectStop(why,at,now,problemDetail);return;}
                 }
                 if(curbHalt){arrivalTrace("settled",at,true);recordApproach(true);}
-                stopLine(curbHalt?"stopped at roadside":"stopped beside officer or yield",at);
+                stopLine(curbHalt?"stopped at roadside":laneStop?"stopped in the lane":"stopped beside officer or yield",at);
                 TASK_PAUSE(driver,INT_MAX);
-                parked=true;relocating=false;parkedHazards();report(L"Vehicle stopped. Approach the driver to run their ID in the MDT.");
+                parked=true;relocating=false;parkedHazards();report(laneStop && !curbHalt?
+                    L"Nowhere to pull over, so the driver stopped in the lane. Watch for traffic as you approach.":
+                    L"Vehicle stopped. Approach the driver to run their ID in the MDT.");
                 // Once per stop, also when the driver is moved to another spot later.
                 if(!announced){announced=true;queueUnitEvent(UnitEvent::TrafficStop);}
             } else if(now>=deadline) {giveUp(at,now);return;}
