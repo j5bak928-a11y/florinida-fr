@@ -70,7 +70,7 @@ static void exerciseFieldCards(){
     const bool oldGas=nearGas,oldPickup=nearPickup;
     opened=false;ownsHold=false;phoneRequested=false;shown=Tool::None;nearGas=nearPickup=false;
     state=State::Available;unit=&patrolAudio::callsigns[0];targetMask=0;noticeUntil=0;notice.clear();
-    keys[FieldAction]=VK_NUMPAD0;keys[Freeze]=keys[Cuff]=0;chords[FieldAction]=0;
+    keys[FieldAction]=VK_NUMPAD0;keys[Freeze]=keys[Cuff]=0;keys[Radial]='Y';chords[FieldAction]=0;padInUse=false;
     for(RECT screen:{RECT{0,0,1920,1080},RECT{0,0,1280,720},RECT{0,0,3440,1440}}){
         testClient=screen;
         // Traffic: one card, mint rule, seal, real key, no old pink stripe or purple rows.
@@ -100,20 +100,21 @@ static void exerciseFieldCards(){
             requireCardBounds(cmds);
         }
         // Remapped field key, custody pair, no callsign: no stale key or placeholder unit.
-        noticeUntil=0;unit=nullptr;keys[FieldAction]=VK_NUMPAD7;targetMask=patrol::BookPrompt;
+        noticeUntil=0;unit=nullptr;keys[FieldAction]=VK_NUMPAD7;keys[Radial]='Y';targetMask=patrol::BookPrompt;
         displayedField={patrol::Action::TrafficStop,{14,1},{31,1},L"Pull over vehicle ahead",1};
         {
             const auto& cmds=paintCards("remapped");
             require(cardTexts(cmds,L"Num 7")==1 && !cardTextContains(cmds,L"Num 0"));
-            require(cardTexts(cmds,L"KLPD  /  TRAFFIC")==1 && cardTexts(cmds,L"KLPD  /  CUSTODY")==1);
-            require(cardTexts(cmds,L"Book at jail intake")==1 && cardTexts(cmds,L"D-pad Left")==1);
+            require(cardTexts(cmds,L"KLPD  /  TRAFFIC")==1 && cardTexts(cmds,L"KLPD  /  CUSTODY  /  HOLD FOR WHEEL")==1);
+            require(cardTexts(cmds,L"Book at jail intake")==1 && cardTexts(cmds,L"Y")==1); // no key of its own: the wheel has it
             require(cardText(cmds,L"Book at jail intake")->y<cardText(cmds,L"Pull over vehicle ahead")->y);
             require(cardRects(cmds,fieldCards::cardNavy)==2);
             requireCardBounds(cmds);
         }
         keys[FieldAction]=0;
         {
-            // Unbound field action: no invented key, no card.
+            // Unbound field action and wheel: no invented key, no card.
+            keys[Radial]=0;
             const auto& cmds=paintCards("unbound");
             require(!cardTextContains(cmds,L"Pull over vehicle ahead") && cardTexts(cmds,L"Book at jail intake")==1);
         }

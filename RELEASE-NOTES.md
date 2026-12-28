@@ -33,16 +33,20 @@ FFR now covers all of Leonida: 17 departments, calls anywhere on the map, printe
 
 **Easier to use**
 
-- **Story mode.** Turn the police mod off in game to play the story, with the game's own police and wanted stars, and hold T or both sticks to bring it back.
+- **Story mode.** Turn the police mod off in game to play the story, with the game's own police and wanted stars, and hold T, or click and hold both sticks, to bring it back.
 - **Default controls.** One row on the Hotkeys page puts every key, controller button and shortcut back to default.
 - **Partner.** An officer from your station follows you, rides along and takes orders. While they sit in front, a printed ticket goes straight to your hand without the printer view.
-- **Hold to search.** Searching, marking a car for tow and ending a stop need a short hold instead of one press.
+- **Partner, one button.** Look at someone and press Num 8 or D-pad Right, and your partner does the next step: cuff, search, then walk them to the car and seat them. It works from up to 40 metres.
+- **Partner page on the action wheel.** Follow, wait, cuff, search, guard, get in the car and prisoner to the car.
+- **Partner in action.** They run after suspects, stop someone attacking you and shoot back at a suspect who shoots. They keep to the passenger side.
+- **Backup at work.** Officers on scene cuff, search and guard on their own, stop traffic beside a road and come along to your next call. A car stuck for about ten seconds is replaced.
+- **Hold to search.** Searching, marking a car for tow and ending a stop need a short hold instead of one press. A ring fills while you hold.
 - **First-shift tutorial.** Cards teach the controls while you play. Skip or replay them from the last row of the duty page or Dispatch settings.
 - **New look.** Icons on every row, a clearer highlight, softer opening and one style for the radio, MDT and cards.
 - **Controller buttons on screen.** Menus show controller buttons or keys, whichever you used last.
 - **Traffic stops by prompt.** ID, breath test, driver out, searches and the end of the stop, from where you stand.
 - **Prisoner and K9 prompts.** Take a prisoner out of the car, and tell your dog to stay, follow, load or unload.
-- **Keep control.** A suspect who resists now gives a warning first. Hold F or a controller button and the arrest goes on.
+- **Keep control.** A suspect who resists now gives a warning first. Hold F, or A on a controller, and the arrest goes on.
 - **Safer lane stops.** Traffic slows behind a car stopped in the lane, and backup parks behind it.
 - **Hold Y to bind.** On a controller, a stray tap in the radio no longer starts a new binding.
 - **Dimmed rows.** Rows that cannot work yet are dimmed and say why. A row that needs a station point marks it on your map.
@@ -55,6 +59,8 @@ FFR now covers all of Leonida: 17 departments, calls anywhere on the map, printe
 **Changed and fixed**
 
 - **Jail intake.** Every station now has a jail on the map, driving off with a prisoner sets a route to the closest one, and **Book at Jail** shows without aiming at the prisoner.
+- **Controller buttons.** Press D-pad Down twice for the radio and hold it for the wheel. Nothing is on the stick clicks or bumpers any more, which the game uses. Buttons you chose yourself stay.
+- **EMS.** When medics cannot come, the message says why. For someone who has died it offers the coroner.
 - **Controls.** Prompts no longer swap under your finger. The radio no longer stays locked after the phone. Shortcuts can no longer take a weapon key, a walking key or a single controller button from the game.
 - **Prisoner pickup.** The transport officer goes back for a prisoner who falls behind instead of giving up.
 - **EMS and arrests.** Medics follow a patient you cuffed and treat them standing or in your stopped car, instead of reporting that they left the scene.

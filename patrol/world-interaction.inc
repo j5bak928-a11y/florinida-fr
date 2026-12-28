@@ -65,6 +65,9 @@ struct WorldInteraction {
         case Action::PartnerWatch:return "Partner: watch prisoner";
         case Action::PartnerWait:return "Partner: wait here";
         case Action::PartnerFollow:return "Partner: follow me";
+        case Action::PartnerCar:return "Partner: get in the car";
+        case Action::PartnerSeat:return "Partner: put them in the car";
+        case Action::PartnerChase:return "Partner: go after them";
         case Action::PartnerJoin:return "Ride with partner";
         case Action::PartnerTransport:return "Officer: take to jail";
         case Action::Seat:return h.key==0?"Seat in front passenger seat":h.key==1?"Seat in rear left":"Seat in rear right";

@@ -86,7 +86,7 @@ static void paint(float sx) {
     float right=w-20;
     if(tickedAt) {if(at.icon(FlorinidaMenuCheck,right-16,49,30)) right-=44;}
     else if(!now.bind.empty()) {
-        const float wide=now.bind.buttons()?look::buttonsWidth(now.bind.chord,30):look::keyWidth(now.bind.name(),30);
+        const float wide=now.bind.width(30);
         at.bind(now.bind,right-wide,33,30);
         right-=wide+12;
     }

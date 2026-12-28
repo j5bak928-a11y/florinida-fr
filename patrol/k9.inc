@@ -31,7 +31,7 @@ bool k9TargetEligible(Ped me,Ped p){
     const bool fled=p==suspect && stage==Custody::Fled;
     if((!fled && underOrder(p)) || serviceCrew(p) || isIncidentCivilian(p) || heldForEms(p) ||
        hasCustodyRestraint(p) || IS_PED_CUFFED(p) || p==pickupSubject || p==pickupPassenger ||
-       transportEscort().person==p || playerEscort.person==p || custodyCarry.owns(p))return false;
+       crewEscorts(p) || playerEscort.person==p || custodyCarry.owns(p))return false;
     if(IS_ENTITY_A_MISSION_ENTITY(p) && !isIncidentPed(p) && p!=trafficStop.driver && !heldAtStop(p) &&
        !(fled && p==releasedWithCustody))return false;
     if(GET_VEHICLE_PED_IS_USING(p,FALSE).valid() || !closeTo(me,p,100.f))return false;

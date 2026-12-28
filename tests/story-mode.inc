@@ -44,14 +44,16 @@ static void exerciseStoryMode(){
     heldPhysical=0;require(!hook('T',false));tick();
     require(tap('T') && opened);
 
-    // The same with the controller: LS + RS held; still down afterwards they do not open the radio.
+    // The same with the controller: LS + RS held; still down afterwards they do not open the radio, D-pad Down twice does.
     LONG bits=0;
-    for(unsigned i=0;i<menuInput::count;++i) if(menuInput::buttons[i]&chords[Toggle]) bits|=1L<<i;
-    const auto pad=[&](bool down){page->buttons=down?bits:0;scriptedPad.connected=true;scriptedPad.pad.wButtons=WORD(down?chords[Toggle]:0u);tick();};
+    for(unsigned i=0;i<menuInput::count;++i) if(menuInput::buttons[i]&storyChord()) bits|=1L<<i;
+    const auto pad=[&](bool down){page->buttons=down?bits:0;scriptedPad.connected=true;scriptedPad.pad.wButtons=WORD(down?storyChord():0u);tick();};
+    const auto twice=[&]{for(int i=0;i<2;++i){scriptedPad.pad.wButtons=WORD(chords[Toggle]);tick();scriptedPad.pad.wButtons=0;tick();}};
     last();activate();require(storyMode);pad(false);
+    twice();require(storyMode && !opened);
     pad(true);require(storyMode && storyHold && !opened);
     storyHold-=storyHoldMs;pad(true);require(!storyMode && !opened);
-    pad(true);pad(true);require(!opened);pad(false);pad(true);require(opened);pad(false);
+    pad(true);pad(true);require(!opened);pad(false);twice();require(opened);
     closeRadio();releaseHold();
 
     // On duty Go off duty stays the last row and never this one. Ending the shift lands on the page that has the switch.
@@ -90,6 +92,6 @@ static void exerciseStoryMode(){
     closeRadio();releaseHold();DeleteFileW(file);DeleteFileW((std::wstring(file)+L".bak").c_str());
     settingsPath=oldPath;state=oldState;unit=oldUnit;signIn=oldSign;officerAt=oldAt;keys=oldKeys;chords=oldChords;rowBindings=oldRows;padRows=oldPads;
     padSample=oldSample;selectAlt=oldAlt;selectMouse=oldMouse;emergencyKey=oldEmergency;scriptedPad={};padDrain=false;noticeUntil=0;positionNote.clear();selected=0;
-    refreshControlLabels();
+    
     puts("Story mode: input passes whole, held radio key or buttons bring police back, shift ends first. Default controls: asked twice, saved.");
 }

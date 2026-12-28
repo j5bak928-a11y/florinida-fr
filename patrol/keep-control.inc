@@ -38,7 +38,7 @@ struct KeepControl {
         if(!open){
             open=true;since=0;keyBefore=key;
             fleetSample("Custody / struggle / keep control offered");
-            report(L"They are pulling away! Hold F, or a controller button, to keep control.");
+            report(L"They are pulling away! Hold F, or A on a controller, to keep control.");
             return;
         }
         keyBefore=keyBefore && key;
@@ -49,3 +49,17 @@ struct KeepControl {
         win(me,now);
     }
 } keepControl;
+// The prompt held now, for the ring on screen: packed as action and part, stamped with its own time. Script fiber writes, radio reads.
+std::atomic<uint32_t> heldPrompt{0};
+std::atomic<ULONGLONG> heldPromptAt{0};
+void publishHold(const KeepControl& control,const FocusActions& focus,const WorldInteraction& world,ULONGLONG now){
+    const auto put=[&](Action a,ULONGLONG since,ULONGLONG whole){
+        const auto part=since && now>since?(std::min)(now-since,whole)*1000/whole:0ull;
+        heldPrompt=(uint32_t(a)<<16)|uint32_t(part);heldPromptAt=GetTickCount64();
+    };
+    if(control.open)put(Action::KeepControl,control.since,KeepControl::holdMs);
+    else if(focus.searchSince && !focus.searchSent)put(Action::Search,focus.searchSince,FocusActions::searchHoldMs);
+    else if(focus.releaseSince && !focus.releaseSent)put(Action::Release,focus.releaseSince,FocusActions::releaseHoldMs);
+    else if(world.searchSince && !world.searchSent)put(world.shown.action,world.searchSince,WorldInteraction::searchHoldMs);
+    else heldPromptAt=0;
+}

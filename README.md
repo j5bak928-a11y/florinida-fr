@@ -43,7 +43,7 @@ The first time you play, a card at the top left names one thing to try and shows
 
 ### 1. Get ready at the station
 
-Press **T** to open the radio. Use **Up/Down** to highlight a row, **Enter** to choose and **Left** to go back. On a controller, click **both sticks** together, navigate with the D-pad, choose with **A** and go back with **B**.
+Press **T** to open the radio. Use **Up/Down** to highlight a row, **Enter** to choose and **Left** to go back. On a controller, press **D-pad Down twice**, navigate with the D-pad, choose with **A** and go back with **B**.
 
 - Choose **Police**, **Sheriff** or **Highway**, then your department. You can change it whenever you are off duty. Your officers, uniforms, cars, backup and MDC follow the choice. **Go on duty** and **Teleport to Station** are separate choices. At most departments you can start your shift anywhere. At **Hamlet**, walk to the floating clock inside the station instead: duty, armory, locker, motor pool and workshop are at their own icons there and not on the radio.
 - Choose **Go on duty**, then **17B3** (Seventeen Bravo Three), **17D2** (Seventeen Delta Two) or **17S1** (Seventeen Sierra One). Dispatch confirms the unit and the radio switches to **Available**. Your callsign appears at the top of the radio until you go off duty.
@@ -80,13 +80,22 @@ Choose **Go off duty**. The notebook records your time on duty, cleared calls, c
 
 ### Ride with a partner
 
-On duty beside your station, choose **T → Police services → Request assistance → Ride with partner**. An officer of your department follows you on foot, rides in the front passenger seat, so prisoners go in the back. A suspect with your partner right beside them does not try to break free. The rows below it tell them to follow, wait, watch your prisoner or go home. On foot, the cuff, search and take-to-jail prompts work beside them as well.
+On duty beside your station, choose **T → Police services → Request assistance → Ride with partner**. An officer of your department follows you on foot, rides in the front passenger seat, so prisoners go in the back. A suspect with your partner right beside them does not try to break free. They keep to the passenger side and never take the driver's seat.
+
+Orders work from up to 40 metres away:
+
+- **One button.** Look at someone and press **Num 8** or **D-pad Right**. Your partner does what comes next: cuff, search, then walk the prisoner to your car and seat them. Looking at nobody, it is about your current suspect. With nothing left to do, it switches between follow and wait.
+- **Action wheel.** Tap **K** or controller **A** once for the partner page: next step, follow, wait, cuff, get in the car, search, prisoner to the car and guard.
+- **Radio.** The same orders are under **Request assistance**, with **Send partner home**.
+- **Prompt.** Beside your partner, the game's own prompt offers the next step.
+
+While they follow you, your partner runs after suspects who flee on foot and stops someone attacking you when you look at them. They hold that person for you to cuff. If a suspect shoots, they shoot back and stop when the suspect gives up.
 
 ### Switch between police and story
 
 Off duty, the first radio page ends with **Story mode (police off)**. It switches off the radio, prompts, action wheel, map markers and every police key, and the game's own police and wanted stars are back, so you can play missions as they are. On duty, choose **Go off duty** first, which opens that page.
 
-To bring police back, hold **T** (or both sticks on a controller) for two seconds. A message says so when you switch and each time the game starts in story mode. The mod remembers your choice.
+To bring police back, hold **T** (or click and hold both sticks on a controller) for two seconds. A message says so when you switch and each time the game starts in story mode. The mod remembers your choice.
 
 ## Controls
 
@@ -96,21 +105,21 @@ A shortcut cannot use a number key, W, A, S, D, Space, Tab or one controller but
 
 | Input | Action |
 | --- | --- |
-| T / both sticks | Toggle the radio |
-| Hold T / both sticks for two seconds in story mode | Bring the police mod back |
+| T / D-pad Down twice | Toggle the radio. One press of D-pad Down stays the game's. |
+| Hold T / click and hold both sticks for two seconds in story mode | Bring the police mod back |
 | Up, Down / D-pad | Move between rows |
 | Enter, Right, left-click / A or D-pad Right | Select the highlighted row. Clicking uses the highlighted row regardless of cursor position. |
 | Left / B or D-pad Left | Back or close |
 | Hold Alt, type a row number, release Alt | Choose a numbered radio row |
 | F3 inside the radio / hold Y on a controller | Bind the highlighted row. Hold Y for one second, so a stray tap changes nothing. On the Hotkeys page a tap is enough. Press a key, or press and release one or more controller buttons. Esc or a tap of controller Y cancels. Delete clears the key; holding controller Y for one second clears the controller binding. Conflicting buttons are refused by name. |
 | Y / N while the dispatch offer is displayed | Accept / decline the offer. The radio also works. |
-| Hold Y / hold LB + left-stick click | Action wheel. Choices change on foot, on patrol, in a pursuit, at a traffic stop and with a prisoner. At jail intake, choose **Book at Jail** to open the charge form. Aim with the mouse or arrow keys (right stick or D-pad) and release to confirm. A tap or no direction does nothing; Esc (B) cancels. Movement still works while it is open. |
+| Hold Y / hold D-pad Down | Action wheel. Choices change on foot, on patrol, in a pursuit, at a traffic stop and with a prisoner. At jail intake, choose **Book at Jail** to open the charge form. Aim with the mouse or arrow keys (right stick or D-pad) and release to confirm. A tap or no direction does nothing; Esc (B) cancels. Movement still works while it is open. |
 | F2 while driving with radio closed and emergency lights active | Cycle supported VIbrant FR patterns on the issued unit |
 | Game siren button | Cycle lights only, lights with siren and off |
 | E at the motor pool | Choose a patrol vehicle |
 | E at Arrow Gas | Stop in the service area as the driver to repair and refuel |
 | Hold End for 1.2 seconds | Request emergency assistance |
-| The game's own prompt / F on foot | The next step beside you, without aiming: cuff someone you froze, escort, seat at a free car door, book at jail, photograph and collect evidence, take or store evidence at your trunk, and use station points. It also offers a first search of your prisoner, EMS for an injured person beside you and a passenger's ID. Beside a backup officer on foot it gives their next order: cuff, search or take to jail. Searching, marking a car for tow and ending a stop need the button held for most of a second, so a stray press does nothing. Strangers still need aim, and **Freeze** then shows beside them. At a traffic stop it takes you through the stop: ID, breath test and the end of the stop at the driver's window, ordering the driver out behind their door, and searching the cabin at a door or the trunk at the back. It takes a prisoner out of a car you brought them in. Beside your K9 it gives stay, follow, load and unload. |
+| The game's own prompt / F on foot | The next step beside you, without aiming: cuff someone you froze, escort, seat at a free car door, book at jail, photograph and collect evidence, take or store evidence at your trunk, and use station points. It also offers a first search of your prisoner, EMS for an injured person beside you and a passenger's ID. Beside a backup officer on foot it gives their next order: cuff, search or take to jail. Searching, marking a car for tow and ending a stop need the button held for most of a second, so a stray press does nothing. A ring beside the prompt fills while you hold. Strangers still need aim, and **Freeze** then shows beside them. At a traffic stop it takes you through the stop: ID, breath test and the end of the stop at the driver's window, ordering the driver out behind their door, and searching the cabin at a door or the trunk at the back. It takes a prisoner out of a car you brought them in. Beside your K9 it gives stay, follow, load and unload. |
 | RMB or LT/L2 | Focus a person for context actions |
 | Space / F / R at the focus prompts | Freeze or Cuff / Request ID / Talk. The game draws these prompts, so follow the key shown. |
 | H | Also starts Talk with a person who can answer, unless you have bound H to something else |
@@ -121,9 +130,10 @@ A shortcut cannot use a number key, W, A, S, D, Space, Tab or one controller but
 | Z | Rest a hand on the holster while on foot in a duty outfit. Press again to relax. Use the normal draw control while ready for a quick draw. |
 | Numpad + / Numpad 9 | Start or manage a stop / toggle patrol radar while driving |
 | Numpad 7 | Lock the radar speed with its plate, or release it |
-| F on foot / RB + right-stick click | Mark an empty vehicle for tow when prompted |
-| Period / LB + right-stick click | Open coordinate and travel tools |
-| T → Police services (or Traffic stop) → K9 Patrol | Command your K9 on duty. Bind any K9 row with F3 or controller Y to use it with the radio closed. In the action wheel, tap K or controller A for the K9 page, and again for the Scene page: cones, barriers, vehicle search, breath test and evidence. |
+| Num 8 / D-pad Right, with a partner | Your partner does the next step for the person you look at. The controller button works on foot. Without a partner, both stay the game's. |
+| F on foot / the game's own prompt | Mark an empty vehicle for tow when prompted |
+| Period | Open coordinate and travel tools. No controller button by default. |
+| T → Police services (or Traffic stop) → K9 Patrol | Command your K9 on duty. Bind any K9 row with F3 or controller Y to use it with the radio closed. In the action wheel, tap K or controller A for the next page: your partner (when you have one), K9, then Scene with cones, barriers, vehicle search, breath test and evidence. |
 
 F7 and F8 are available for other mods. When patrolling as Jason, Florinida FR restores changes to his starting honor score and condition during the shift. You may still see a notification.
 
@@ -168,7 +178,7 @@ Take evidence bags at the trunk of your own patrol car. Photograph or collect wh
 
 ## Custody and booking
 
-An eligible standing suspect has a 20% chance to resist each cuff attempt. You get a warning first: hold **F**, or a controller face button or bumper, while **Keep control (hold)** shows and the arrest goes on. Let go too early or react too late and they break free, which releases the freeze. The same hold keeps a tackled suspect down. Set `ResistancePercent=0` in `[Custody]` to disable resistance.
+An eligible standing suspect has a 20% chance to resist each cuff attempt. You get a warning first: hold **F**, or **A** on a controller, while **Keep control (hold)** shows and the arrest goes on. Let go too early or react too late and they break free, which releases the freeze. The same hold keeps a tackled suspect down. Set `ResistancePercent=0` in `[Custody]` to disable resistance.
 
 Aim at the intended subject when several people are nearby. Freeze within 7 metres and cuff within 2.5 metres. The radio also offers **Order to freeze**, **Cuff subject**, **Search stopped subject**, **Walking escort**, **Put in car** and **Release subject**. You can detain more than one person. A living downed subject can be cuffed.
 
@@ -185,7 +195,7 @@ When you drive off with a prisoner, the mod marks the closest jail on your map, 
 
 ## Assistance, fleet and lighting
 
-**T → Request assistance** offers ground backup, air support with a spotlight, EMS, fire, hook towing, flatbed recovery and a coroner. Backup comes in your department's own cars. In a pursuit, one car chases and the others follow it. **Motorcycle backup** is available where the department has riders. **Dismiss responding units** releases patrol, air, EMS and fire. **Cancel recovery** recalls a recovery job before departure. **Radio traffic** keeps the latest 24 transmissions.
+**T → Request assistance** offers ground backup, air support with a spotlight, EMS, fire, hook towing, flatbed recovery and a coroner. Backup comes in your department's own cars. In a pursuit, one car chases and the others follow it. On scene, officers cuff someone you froze, search and guard them on their own, and one of them stops traffic beside a road. A car that stays stuck for about ten seconds is replaced. Units stay with you until you dismiss them or end the shift, also for your next call. If EMS cannot come, the message says why, and for someone who has died it offers the coroner. **Motorcycle backup** is available where the department has riders. **Dismiss responding units** releases patrol, air, EMS and fire. **Cancel recovery** recalls a recovery job before departure. **Radio traffic** keeps the latest 24 transmissions.
 
 To recover a car, stand near its hood or side and mark it while stationary and empty. The trunk is reserved for searches. Request **Load onto flatbed** for the most reliable pickup. A previous installation may still bind marking to **Numpad 9** on foot. At an unlocked door, F can enter the car instead.
 

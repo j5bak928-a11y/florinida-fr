@@ -205,7 +205,22 @@ puts("Breakout v2/v3/v4 as officer ATT, subject VIC; free motion once seen, esca
         run(0,FocusActions::FDown);expect(keepControl.open && shows() && message.find(L"Hold")!=std::wstring::npos);
         expect(walkUpWins(walkUpTarget(player,shift,true),{Action::RequestEMS,civilian}) && !walkUpRequest(walkUpTarget(player,shift,true)));
         run(900,FocusActions::FDown);expect(resistance.variant==3);
-        run(50,0);run(50,FocusActions::FDown);run(500,FocusActions::FDown);expect(resistance.variant==3);
+        run(50,0);
+        {
+            // The ring on screen: empty while offered, filling while held, then whichever prompt is held instead.
+            FocusActions focus;WorldInteraction world;
+            const auto ring=[&](ULONGLONG now){publishHold(keepControl,focus,world,now);return holdView();};
+            expect(ring(t).on && ring(t).part==0.f && ring(t).action==Action::KeepControl);
+            keepControl.since=t;expect(std::abs(ring(t+300).part-.5f)<.01f);keepControl.since=0;
+            const bool open=std::exchange(keepControl.open,false);
+            expect(!ring(t).on);
+            focus.searchSince=t;expect(ring(t+400).on && ring(t+400).action==Action::Search && std::abs(ring(t+400).part-.5f)<.01f);
+            focus.searchSent=true;expect(!ring(t+900).on);focus={};
+            focus.releaseSince=t;expect(ring(t+600).action==Action::Release && ring(t+600).part==1.f);focus={};
+            world.searchSince=t;world.shown.action=Action::SearchVehicle;expect(ring(t+200).action==Action::SearchVehicle && ring(t+200).part>.2f);
+            world.searchSince=0;expect(!ring(t).on);keepControl.open=open;
+        }
+        run(50,FocusActions::FDown);run(500,FocusActions::FDown);expect(resistance.variant==3);
         run(10,0);run(10,FocusActions::FDown);run(500,FocusActions::FDown);expect(resistance.variant==3); // let go: starts over
         run(150,FocusActions::FDown);
         expect(!resistance.variant && !keepControl.open && !shows() && stage==Custody::Arresting && custodyClips.dict==CustodyClips::pair && !custodyClips.breakout);
@@ -303,7 +318,7 @@ puts("Resisting Cuff: one roll, officer ATT breakout, flight past reach incl. sc
         reset();
     }
     stage=Custody::Cuffed;suspect=civilian;officer=player;
-    expect(toggleCustody(false,player,{},false,{},0)==L"Subject is in custody. Use the cuff key.");
+    expect(toggleCustody(false,player,{},false,{},0)==L"Subject is already in custody.");
     expect(act({Action::ToggleCuff,0,shift,civilian,true},player)==L"Subject released." && stage==Custody::None);
     // A stowed nearby prisoner: uncuff by the same key, but never one seated in transport.
     WaitingPrisoner stowed{};stowed.person=civilian;stowed.owner=player;
@@ -311,7 +326,7 @@ puts("Resisting Cuff: one roll, officer ATT breakout, flight past reach incl. sc
     waitingPrisoners.back().car=car;
     expect(toggleCustody(true,player,{},false,{},0)==L"Prisoner is in escort or transport." && waitingFor(civilian));
     waitingPrisoners.back().car={};
-    expect(toggleCustody(false,player,{},false,{},0)==L"Subject is in custody. Use the cuff key.");
+    expect(toggleCustody(false,player,{},false,{},0)==L"Subject is already in custody.");
     expect(toggleCustody(true,player,{},false,{},0)==L"Subject released." && !waitingFor(civilian) && stage==Custody::None);
     waitingPrisoners.clear();
     desired.duty=dutyForToggle;

@@ -56,7 +56,7 @@ static void paintRadioFace(float screenX) {
         const bool active=i==selected;
         const bool soon=rows[i].tool==Tool::Soon,dim=soon || !guideFor(rows[i]).why.empty();
         // The number is the keyboard's Alt shortcut. A pad has no use for it.
-        const bool numbered=!padInUse || !shapeDraw;
+        const bool numbered=!padInUse;
         const bool drawn=at.icon(look::rowIcon(rows[i],i),numbered?36.f:29.f,y+22.5f,23,!dim);
         if(numbered) at.text(std::to_wstring(i+1),drawn?17.f:22.f,y+(drawn?16.f:14.f),drawn?11.f:14.f,active?look::white:look::muted,1,1);
         const float size=soon?15.f:17.f;
@@ -71,7 +71,7 @@ static void paintRadioFace(float screenX) {
     at.rect(0,h-34,w,1,look::line);
     const wchar_t* extra=menu==Page::Lighting?L"Cycle":L"Bind";
     float x=at.hint(look::chooseBind(),L"Select",10,h-26,18);
-    if(padInUse && shapeDraw) {
+    if(padInUse) {
         x=at.hint(look::backBind(),L"Back",x,h-26,18);
         at.hint({L"F3",padBind},menu==Page::Hotkeys?L"Bind":L"Hold: bind",x,h-26,18);
     } else {

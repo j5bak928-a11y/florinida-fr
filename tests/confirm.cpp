@@ -49,6 +49,14 @@ static std::optional<bool> bookingForTest; // one confirmed intake, taken like t
 static std::optional<bool> mockTakeBooking(){
     return bookingForTest?std::exchange(bookingForTest,std::nullopt):takeBooking();
 }
+static std::optional<TargetPrompt> targetForTest; // the custody prompt the script published
+static HoldView mockHold; // the prompt being held
+static HoldView mockHoldView(){return mockHold;}
+static TargetPrompt mockTargetOptions(){return targetForTest?*targetForTest:targetOptions();}
+static void mockSendTarget(Action action,const TargetPrompt& shown){
+    if(captureActions) capturedAction=SentRadioAction{action,0,shown.ped};
+    else sendTarget(action,shown);
+}
 static RowGuide (*guideForTest)(Action)=nullptr;
 static RowGuide mockRowGuide(Action action,std::optional<gps::Position> here){return guideForTest?guideForTest(action):rowGuide(action,here);}
 static unsigned lastHandheld=99;
@@ -108,6 +116,9 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define k9Status mockK9Status
 #define sendK9 mockSendK9
 #define takeBooking mockTakeBooking
+#define targetOptions mockTargetOptions
+#define holdView mockHoldView
+#define sendTarget mockSendTarget
 #include "../radio.cpp"
 #undef takeBooking
 #undef setHandheld
@@ -188,6 +199,8 @@ static void expectRow(const wchar_t* label) {
 #include "look.inc"
 #include "tutorial.inc"
 #include "story-mode.inc"
+#include "pad-gestures.inc"
+#include "partner-wheel.inc"
 #include "mdt-catalog.inc"
 static void exerciseHandheld() {
     // The radio publishes only its real open state; the script tick owns props.
@@ -743,7 +756,7 @@ static void exerciseCalls() {
         const wchar_t* assistLabels[]{L"Patrol backup",L"Airship",L"EMS",L"Fire department",L"Mark vehicle for tow",
             L"Tow truck (hook)",L"Load onto flatbed",L"Coroner",L"Radio traffic",L"Dismiss responding units",L"Cancel recovery",
             L"Motorcycle backup",L"Roadblock with spikes",L"Ride with partner",L"Partner: follow me",L"Partner: wait here",
-            L"Partner: watch prisoner",L"Send partner home"};
+            L"Partner: watch prisoner",L"Send partner home",L"Partner: next step",L"Partner: get in the car",L"Partner: prisoner to the car"};
         require(assistRows.size()==std::size(assistLabels));
         for(size_t rbIndex=0;rbIndex<std::size(assistLabels);++rbIndex)
             require(std::wstring_view(assistRows[rbIndex].label)==assistLabels[rbIndex]);
@@ -1457,6 +1470,8 @@ int main(int argc,char** argv) {
         exerciseLook();
         exerciseTutorial();
         exerciseStoryMode();
+        exercisePadGestures();
+        exercisePartnerWheel();
         puts("Passed Tools navigation, coordinate entry, confirmation, F7/F8 pass-through and acceptance with no GPS manager.");
     } catch (const std::exception& e) {puts(e.what());return 1;}
 }

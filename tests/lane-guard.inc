@@ -49,6 +49,10 @@
     trafficStop.parked=trafficStop.curbHalt=true;lgTick();expect(lgOrders.empty() && !LaneGuard::spot(lgSpot) && !takeLaneCover());
     trafficStop.curbHalt=false;lgTick(true);expect(lgOrders.size()==1 && !takeLaneCover()); // a unit is there already
     lgOrders.clear();lg.tick(evMe,false,false,lgNow+=700);expect(lgOrders.size()==1 && lgOrders[0].second>=12.f);
+    // No lane stop, but a backup car stands in the road: the same for whoever comes up behind it, without asking for more units.
+    trafficStop.parked=false;lgOrders.clear();lg.tick(evMe,true,true,lgNow+=700,lgCars[1]);
+    expect(lgOrders.size()==1 && lgOrders[0].first==lgDrivers[3] && lgOrders[0].second<=7.f && !takeLaneCover());
+    lgTick();expect(lgOrders.size()==1 && lgOrders[0].second>=12.f);
     std::tie(trafficStop.parked,trafficStop.laneStop,trafficStop.curbHalt)=lgStop;vh::runtime.call=lgNext;
     puts("Lane stops: traffic behind slows and is let go, backup asked once and parked behind the rearmost car.");
 }

@@ -44,7 +44,9 @@ enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear,
     // The hold against a breakout (keep-control.inc). Never a request. Appended likewise.
     KeepControl,
     // The player's own partner (partner.inc). PartnerCuff and PartnerSearch go to them too. Appended likewise.
-    PartnerJoin, PartnerFollow, PartnerWait, PartnerWatch, PartnerLeave };
+    PartnerJoin, PartnerFollow, PartnerWait, PartnerWatch, PartnerLeave,
+    // PartnerNext: whatever step comes next for the person looked at, or for the player's own subject. Appended likewise.
+    PartnerNext, PartnerCar, PartnerSeat, PartnerChase };
 // 0.7.0 Test #5: VIbrant FR presets, key n = presets36[n-1] in vibrant/preset_pack.hpp.
 inline constexpr const wchar_t* lightPresets[]{L"W Split",L"Crossfire",L"W Double",L"W SigAlert",L"W Comet",L"W Action",
     L"FS Double 80",L"FS Double120",L"FS Triple90",L"FS Quad75",L"FS Legend",L"Amber Sweep",L"DVI Sync",L"DVI Ultra 12",L"DVI Ultra"};
@@ -119,6 +121,8 @@ std::optional<EvidenceEvent> takeEvidence();
 struct RideLine { Ped person; const wchar_t* text; int voiceGroup; };
 std::optional<RideLine> takeRideLine(); // a prisoner speaking in the player's car
 uint64_t photoTaken(); // tick of the last evidence photo
+struct HoldView { Action action=Action::Release; float part=0; bool on=false; };
+HoldView holdView(); // the prompt being held now and how far, 0 to 1
 // The breath tester on screen: blowing since `since`, then the reading from `done` on.
 struct BreathView { uint64_t since=0,done=0; int bac=0; };
 inline constexpr unsigned breathRaiseMs=5000,breathBlowMs=5000,breathReadMs=4000,printMs=3000;
@@ -185,7 +189,7 @@ enum class WheelMode : unsigned { None, OnFoot, Driving, TrafficStop, Pursuit, C
 struct WheelContext {
     WheelMode mode=WheelMode::None;
     unsigned generation=0;              // shift the snapshot belongs to
-    std::array<Action,10> sectors{};    // only the first count are used
+    std::array<Action,12> sectors{};    // only the first count are used
     unsigned count=0,enabled=0;         // enabled bit i: sectors[i] can be sent now
     FieldHint field{};                  // AskID, RequestEMS or pull-over target
     TargetPrompt person{};              // Freeze, Cuff, Search, Drag, Seat target
@@ -221,6 +225,16 @@ struct K9Status {
     std::wstring text;
 };
 K9Status k9Status();
+// The player's own partner, sampled with the field prompts. ped invalid: none. next: what PartnerNext would do now (Release:
+// nothing, they are busy or down) and about whom. The rest says which orders make sense.
+struct PartnerView {
+    unsigned generation=0;
+    Ped ped{},about{};
+    Action next=Action::Release;
+    bool hurt=false,aboard=false,busy=false;
+    bool subject=false,loose=false,held=false,seat=false; // somebody to watch, to cuff, cuffed, and a car to put them in
+};
+PartnerView partnerView();
 // Queues one K9 action pinned to the shown shift, serial, dog and, where relevant, target or adoptee.
 // False (result() says why) if any changed or the action is not a K9 action. Track, Contain and Tackle keep the shown target if nobody is in focus now; Attack needs live focus. Never retargets.
 bool sendK9(Action action,const K9Status& shown);

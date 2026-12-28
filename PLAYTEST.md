@@ -11,11 +11,17 @@ Do these first if time is short.
 - **Park Rangers** — Off duty, choose **Police**, then **Leonida Park Rangers**. Take out the Wildlife Montagne and put on the Jason or Lucia uniform. Pass: a white Montagne with wildlife law enforcement emblems, and ranger uniforms.
 - **Lights on Hamlet cars** — In the Stanier, then the Granger, press the siren key. Pass: Code 2 (lights only) comes before Code 3, as on the Lowline.
 - **Police and you** — Enter the station and drive past officers, on and off duty. Pass: no stars, no blue detection arc, and no officer shouts or follows you.
-- **Story mode** — Off duty, choose **Story mode (police off)**, the last row of the first radio page. Pass: no radio, prompts, wheel or police markers, T and the other keys do only what the game does with them, and a crime gives wanted stars. Restart the game. Pass: it is still off and a message says how to come back. Hold **T**, then try again with both sticks. Pass: police is back after two seconds and the radio does not open by itself.
+- **Story mode** — Off duty, choose **Story mode (police off)**, the last row of the first radio page. Pass: no radio, prompts, wheel or police markers, T and the other keys do only what the game does with them, and a crime gives wanted stars. Restart the game. Pass: it is still off and a message says how to come back. Hold **T**, then try again with both sticks clicked and held. Pass: police is back after two seconds and the radio does not open by itself.
 - **Default controls** — Change one key and one controller button on the Hotkeys page, then choose **Default controls** twice. Pass: both are back, also after a restart, and your dispatch and sound settings are unchanged.
 - **Jail intake** — Cuff and seat someone at Port Gellhorn, at Capri and at one more department, then drive off. Pass: a message and a route lead to the closest jail, and **Book at Jail** shows there with the prisoner in the car or beside you.
-- **Partner** — At your station, choose **Ride with partner** under **Request assistance**. Pass: they follow you, take the front seat, get out with you, and wait, watch a prisoner and go home when told.
-- **Hold to search** — Tap the button on a search, tow and end-of-stop prompt. Pass: nothing happens. Hold it. Pass: it does.
+- **Partner** — At your station, choose **Ride with partner** under **Request assistance**. Pass: they follow you, take the front seat, get out with you, and wait, watch a prisoner and go home when told. Get in and out as the driver ten times. Pass: they never pull you out or go to your door.
+- **Partner, one button** — Freeze someone, stand 15 m away, look at them and press **Num 8**, or **D-pad Right** on a controller. Press again after each step. Pass: your partner cuffs them, searches them, walks them to your car and seats them. Without a partner, D-pad Right does only what the game does with it.
+- **Partner page** — Hold the wheel open and tap **K** or **A** once. Pass: the partner page shows, the top choice names the next step, and choices that cannot work are dimmed with a reason. Choose **Get in the car**. Pass: they sit in front and stay there until you drive off and get out.
+- **Partner in a fight** — Let a suspect run, get into a fist fight and answer a Shots fired call. Pass: they run after the suspect and hold them for you, stop your attacker when you look at them, and shoot only at a suspect who shoots.
+- **Backup at work** — Freeze someone beside a road and request backup. Pass: the car arrives or is replaced, the officers cuff, search and guard on their own, one stops traffic, and they follow you to your next call.
+- **EMS reasons** — Request EMS for someone who has died. Pass: the message says so and offers the coroner.
+- **Controller buttons** — Click both sticks, tap D-pad Down, and use LB, RB and the stick clicks. Pass: the game does its own thing each time and nothing of FFR opens. Hold D-pad Down for the wheel and press it twice for the radio. Pass: every hint on screen shows controller buttons.
+- **Hold to search** — Tap the button on a search, tow and end-of-stop prompt. Pass: nothing happens. Hold it. Pass: a ring fills beside the prompt, and it happens when the ring is full.
 - **Laptop** — Press **Numpad 5** in the front of a parked Lowline, Montagne, Buffalo, Gauntlet, Landstalker and white or black Bison. Pass: the camera leans in and the MDC fits the laptop screen. The Watson Bay Bison has no laptop and shows the tablet.
 - **State prison** — Drive a prisoner to **Leonida State Prison** in Kelly County, on the map for every department. Pass: **Book at Jail** works there, and prisoner transport goes to whichever jail is closer.
 - **Department workshop** — In a Vice City Stanier, choose **Next livery**. Pass: it goes through that department's own markings only. Save a wheel choice. Pass: other departments' cars keep theirs.
@@ -90,14 +96,14 @@ Do steps 1–16 in order in one shift. Do steps 17–24 during the earlier step 
     - **Interrupted boarding** — With the dog outside, stay stopped with the front passenger seat free. Choose **Enter Car**, then order **Stay** as fast as you can. Pass: the dog stays outside, or it stays on board and no prisoner can take its seat until it is out. The timing is tight, so try it a few times. On a failure, save the `K9 / ride /` log lines.
     - **Cancelled exit** — With the dog on board, choose **Exit Car** while driving, then **Recall K9** before you stop. Stop and wait five seconds. Pass: the dog stays on board. Choose **Exit Car** again. Pass: it gets out.
 22. **EMS and an escort (with step 4 or 8)** — Call EMS, cuff the patient while the medic is beside them and walk them 30 m to your car. Pass: the medic follows, care finishes standing or in the seat, and nothing says the patient left the scene. Then drive off mid-care. Pass: EMS ends care with a message.
-23. **Keep control (with step 3)** — Set `ResistancePercent=100` and cuff someone. Pass: **Keep control (hold)** appears before they pull free. Hold F or a controller button for most of a second. Pass: they are cuffed. Next time do nothing. Pass: they break free. Try both after a tackle as well, then set the value back to 20.
+23. **Keep control (with step 3)** — Set `ResistancePercent=100` and cuff someone. Pass: **Keep control (hold)** appears before they pull free. Hold F, or A on a controller, for most of a second. Pass: they are cuffed. Next time do nothing. Pass: they break free. Try both after a tackle as well, then set the value back to 20.
 24. **Handcuffs (with step 4)** — Walk a prisoner in a circle, seat them and wait 30 seconds. Pass: the cuffs stay on both wrists while walking apart from the first moment, and do not appear and vanish in the seat.
 
 ## Also check
 
 1. **Dispatch** — While sprinting with an incoming banner visible, press N to decline. On the next offer press Y to accept. Neither key should also trigger sirens, tackle or the wheel. With the banner gone, check the normal bindings.
    - **Reply during an offer** — While the next banner is visible, press **Num 2** with nobody nearby, or choose **Backup** from the controller wheel. Pass: the reply joins the banner, the Y / N choices stay visible, and **Y** or **N** still answers the call. Repeat with the other key on a later offer.
-   - **Offer beside the wheel** — In a patrol car, hold the wheel open with **LB + L3** while a banner is visible, then press **N** on the keyboard. Pass: the call is declined, the siren does not change and the wheel stays open until you let go.
+   - **Offer beside the wheel** — In a patrol car, hold the wheel open with **D-pad Down** while a banner is visible, then press **N** on the keyboard. Pass: the call is declined, the siren does not change and the wheel stays open until you let go.
 2. **Custody** — After an interrupted tackle, freeze that same suspect. Confirm Cuff appears after Freeze. Check a second frozen person and switch back to a previously cuffed prisoner. Check the intended person stays selected. At intake, open Custody → Book at Jail and confirm the charge form. Cancelling should keep the prisoner in custody.
 3. **EMS** — At Shots Fired, watch the treated patient. Check for standing or walking after treatment. A health increase by itself is insufficient.
 4. **Equipment** — Compare Jason’s neck and build before and after dressing. Walk as you open the radio, then ease the stick forward for a slow walk. Holster the service pistol with the ES9 already on your belt. Check both after a car trip. Spawn a K9 on foot, order Stay immediately, then recall after six seconds. Check the police vest and off-duty clothing restoration.
@@ -108,8 +114,8 @@ Do steps 1–16 in order in one shift. Do steps 17–24 during the earlier step 
 Use a separate profile with a single FFR install. Check for **Florinida FR 1.0.0** in the log. Leave the standalone K9 and CopHolster scripts disabled.
 
 1. **At the station** — Check the coloured department blip and nearby service icons. Go on duty and check holster draw, Ready and put-away while walking and sprinting. Try a second pistol and repeated car trips. Check Jason, Lucia and a police ped where available.
-2. **Controls** — Hold Y or LB + L3, aim, cancel once, then release to confirm. Try F3 or controller Y rebinding, switching devices and a controller disconnect. Check the phone, MDT and radio for conflicts. Verify N in the car and on foot, F2 patterns and Z Ready.
-3. **K9 and custody** — From the wheel use K or controller A for K9. Try follow, stay, track, recall, vehicle entry and dismissal. Check a passenger with dog first and prisoner first. Confirm native Talk and Freeze, then Cuff. Approach a standing and a fleeing target from different directions. Check that the tackle hands off to cuffs without a gap, that a breakout really releases the subject and that player control returns before the idle tail.
+2. **Controls** — Hold Y or D-pad Down, aim, cancel once, then release to confirm. Try F3 or controller Y rebinding, switching devices and a controller disconnect. Check the phone, MDT and radio for conflicts. Verify N in the car and on foot, F2 patterns and Z Ready.
+3. **K9 and custody** — From the wheel use K or controller A for K9. With a partner, their page comes first. Try follow, stay, track, recall, vehicle entry and dismissal. Check a passenger with dog first and prisoner first. Confirm native Talk and Freeze, then Cuff. Approach a standing and a fleeing target from different directions. Check that the tackle hands off to cuffs without a gap, that a breakout really releases the subject and that player control returns before the idle tail.
 4. **Intake** — Transport two prisoners, change driver and stop at jail. Hold the wheel over **Book at Jail**, then change focus before releasing. No form should open for a different passenger. Reselect the intended passenger, open the charge form from the wheel, cancel, then reopen and submit. Only the intended prisoner should leave. Check the other seat and the case record.
 5. **Roads** — Try a bike lane, a parked row and a turn lane. Check approaches as well as final stops. Request a roadblock on a wide road and a constricted one. Look for visible matching units and strips ahead of the suspect, on their side of a median. A two-lane road should get two staggered cars. Check contact, stand-down and cleanup.
 6. **Dispatch** — Request backup and EMS around multiple casualties. Move a patient and dismiss a unit. Check Shots Fired counts, flight and surrender. Take three consecutive store alarm offers, including a blocked or cancelled scene. Offers rotate even if declined. Check markers, bag, alarm and cleanup between calls.
@@ -120,7 +126,7 @@ Use a separate profile with a single FFR install. Check for **Florinida FR 1.0.0
 Do each one when you reach that part of the shift.
 
 - **At the station** — Start an arrest, then request a pistol from the Armory. Pass: it is refused until the arrest is over, then works once. Later, get out of the car and start an arrest or tackle straight away. Pass: no belt or weapon change interrupts it, and the belt is correct afterwards. Open the radio during a tackle. Pass: the handheld stays down until the tackle ends. It may then come up by itself. If an arrest or tackle interrupts a handheld that was already raised, close and reopen the radio to raise it again.
-- **Controls** — Open the wheel with **LB + L3**, press **B** to cancel and keep holding **B**. Pass: the game ignores it until you let go, and the next press works normally. Repeat by letting go of the wheel with a D-pad button still down. Pass: one action at most. In the key editor, move **Browse up** to another key, then back to **Up**. Pass: it is accepted.
+- **Controls** — Open the wheel with **D-pad Down**, press **B** to cancel and keep holding **B**. Pass: the game ignores it until you let go, and the next press works normally. Repeat by letting go of the wheel with a D-pad button still down. Pass: one action at most. In the key editor, move **Browse up** to another key, then back to **Up**. Pass: it is accepted.
 - **Custody** — Get a cuffed, standing prisoner knocked down. Pass: they stay put once they are up again. Tackle someone with a bystander close by. Pass: a bystander who is not in the way does not stop the cuffs. Watch the end of a standing arrest. Pass: you regain control only after both people finish moving. Cuffing on the ground after a tackle is different: you can move about two seconds before the cuffs are applied, as intended. Stay close until they are confirmed.
 - **K9** — Order **Tackle** on a suspect. Pass: the dog faces them at contact. Note which side it came from and which way they fell. Order **Contain** on a fleeing suspect. Pass: they do not start running again while the dog holds them. After **Recall**, they may.
 - **Intake** — Choose **Request prisoner pickup** while walking a prisoner. Pass: if the guard cannot take over at once, the prisoner stays cuffed and in place. While the pickup finishes, highlight a lower row on **Assistance**. Pass: the highlight does not move. Do not press Select to check this.
@@ -162,7 +168,7 @@ Compare cuffing as **Jason** and as a regular Key Lento officer on level ground.
 
 ## Your first shift
 
-1. Start Story Mode with a spare save. Press **T → Police → Key Lento Police Dept → Go on duty**. Select **17B3**, **17D2** or **17S1**. Listen for your unit and ten-eight. Check for **Available** and reopen the radio to confirm your callsign. On a controller, try clicking both sticks together.
+1. Start Story Mode with a spare save. Press **T → Police → Key Lento Police Dept → Go on duty**. Select **17B3**, **17D2** or **17S1**. Listen for your unit and ten-eight. Check for **Available** and reopen the radio to confirm your callsign. On a controller, press D-pad Down twice.
 2. Choose **Set busy** while getting ready. Use **Teleport to Station** if you need a ride. At the station, open **Police services → Station services**. Visit the **Locker** for a uniform, the **Armory** for equipment and the **Vehicle motor pool** for a patrol car.
 3. Try a marked Lowline or Montagne. Check its paint, markings and roof equipment outside. The **Vehicle workshop** offers liveries, paint, roof bar, scanner hardware and wheel options, including a choice to use the current wheels on new units.
 4. Choose **Set available**. Open **Dispatch board** to pick a call or **Request dispatch** for an offer. Choose **Accept call**, close the radio and follow the marker. Use **Set call waypoint again** if you lose the route.
@@ -175,7 +181,9 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 
 | Action | Keyboard and mouse | Controller or menu |
 | --- | --- | --- |
-| Open or close the radio | **T** | Click both sticks together |
+| Open or close the radio | **T** | Press **D-pad Down** twice |
+| Action wheel | Hold **Y** | Hold **D-pad Down** |
+| Partner's next step | **Num 8** | **D-pad Right**, on foot with a partner |
 | Move, select, go back | **↑ / ↓**, **Enter**, **→** or left click, **←** to go back | D-pad up / down, right to select, left to go back |
 | Act on the current subject or scene | **Num 0** | Follow the current prompt |
 | Freeze or release, cuff or uncuff | **Num 1**, **Num 2** | **Police services** and **Custody and transport** |
@@ -183,13 +191,13 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 | Open the mobile data terminal (MDT) | **Num 5** | **Police services → Mobile data terminal** |
 | Start a traffic stop or open stop controls | **Num +** | **Traffic stop** |
 | Toggle plate reader and speed display from the driver's seat | **Num 9** | Use **Hotkeys** to check bindings |
-| Mark an empty vehicle near the hood or side | **F** | Right bumper + right stick click, or **Request assistance → Mark vehicle for tow** |
+| Mark an empty vehicle near the hood or side | **F** | The game's own prompt, or **Request assistance → Mark vehicle for tow** |
 | Collect a vehicle at the motor pool | **E** at the prompt | **Station services → Vehicle motor pool** |
 | Running tackle (on foot) | **N** | Rebind under **Hotkeys** |
 | Holster ready | **Z** | Toggle with empty hands in a duty outfit. Walk with the hand on the holster, then use the regular draw control for a quick draw. |
 | Horn and Code 2 → 3 → 1 lights and siren (in a vehicle) | **N** (the game's own; the mod never takes N in a vehicle, even with the radio open) | Stock controller binding |
 | Cycle emergency patterns | **F2** with lights active and radio closed | **Police services → Emergency lighting** |
-| Open coordinate tools | **.** on the main keyboard | Left bumper + right stick click |
+| Open coordinate tools | **.** on the main keyboard | No button by default. Bind one under **Hotkeys**. |
 
 - **On foot**, focus on a person with right mouse or the left trigger. Check the available D-pad left / right actions as custody changes. If the displayed prompt is ambiguous, use the named radio action.
 - **In the radio**, hold **Alt**, type the row number and release **Alt**. Left-click selects the highlighted row regardless of cursor position. On eligible rows **F3** starts rebinding. **Esc** cancels and **Delete** clears the binding. The **Emergency lighting** page reserves **F2** for cycling patterns. Open **Hotkeys** to review controls.

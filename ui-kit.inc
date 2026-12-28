@@ -40,12 +40,28 @@ static float keyWidth(const std::wstring& name,float h) {
 // What to press: a key name, a pad chord, or both. The pad's is shown while the pad is in use, or when it is the only one.
 struct Bind {
     std::wstring key; UINT chord=0;
-    bool buttons() const {return chord && shapeDraw && (padInUse || key.empty());}
-    std::wstring name() const {return key.empty() && chord?padLabel(chord):key;}
+    bool twice=false;  // the pad's button is pressed two times
+    bool wheel=false;  // it opens the action wheel, which has the action
+    bool pad() const {return chord && (padInUse || key.empty());}
+    bool buttons() const {return pad() && shapeDraw;}
+    std::wstring name() const {return pad()?padLabel(chord)+(twice?L" twice":L""):key;}
     bool empty() const {return key.empty() && !chord;}
+    float width(float h) const {return !buttons()?keyWidth(name(),h):buttonsWidth(chord,h)*(twice?2.f:1.f)+(twice?h*.18f:0.f);}
 };
-static Bind bound(Control c) {return {keys[c]?keyLabel(keys[c]):std::wstring{},chords[c]};}
+static Bind bound(Control c) {return {keys[c]?keyLabel(keys[c]):std::wstring{},chords[c],c==Toggle && lone(chords[c])};}
+// For an action the wheel has too: its own key or button, else the wheel's on what is in the player's hands.
+static Bind cardBind(Control c) {
+    const auto& own=padInUse?chords:keys;
+    if(own[c] || !own[Radial]) return bound(c);
+    auto bind=padInUse?Bind{{},chords[Radial]}:Bind{keyLabel(keys[Radial]),0};
+    bind.wheel=true;
+    return bind;
+}
+// For an action with nothing else to press on a controller: the game's own prompt is there, so no key is named.
+static Bind placeBind(Control c) {return padInUse && !chords[c]?Bind{}:bound(c);}
 
+constexpr int ringDots=48;
+constexpr uint32_t ringLit=0xfffffff0,ringTrack=0xffffff38;
 // A page in 1080p pixels: dx and dy are the size of one, in screen widths and heights.
 struct Canvas {
     float left,top,dx,dy;
@@ -59,6 +75,15 @@ struct Canvas {
     // Centred on x, y. False: nothing was drawn.
     bool icon(uint32_t id,float x,float y,float size,bool on=true) const {
         return id && shapeDraw && shapeDraw(FlorinidaShapeIcon,id,left+(x-size*.5f)*dx,top+(y-size*.5f)*dy,size*dx,size*dy,on?0xffffffff:0xffffff78);
+    }
+    // Centred on x, y, filling clockwise from the top.
+    void ring(float x,float y,float radius,float part) const {
+        const int lit=int(std::clamp(part,0.f,1.f)*ringDots+.5f);
+        constexpr float dot=6;
+        for(int i=0;i<ringDots;++i){
+            const float turn=6.283185307f*(float(i)+.5f)/ringDots;
+            rect(x+radius*std::sin(turn)-dot*.5f,y-radius*std::cos(turn)-dot*.5f,dot,dot,i<lit?ringLit:ringTrack);
+        }
     }
     // Both return the width they took.
     float buttons(UINT chord,float x,float y,float h) const {
@@ -77,7 +102,12 @@ struct Canvas {
         text(name,x+w*.5f,y+h*.2f,h*.6f,capInk,1,1);
         return w;
     }
-    float bind(const Bind& b,float x,float y,float h) const {return b.buttons()?buttons(b.chord,x,y,h):key(b.name(),x,y,h);}
+    float bind(const Bind& b,float x,float y,float h) const {
+        if(!b.buttons()) return key(b.name(),x,y,h);
+        buttons(b.chord,x,y,h);
+        if(b.twice) buttons(b.chord,x+buttonsWidth(b.chord,h)+h*.18f,y,h);
+        return b.width(h);
+    }
     // "[A] Select": returns where the next one starts.
     float hint(const Bind& b,const wchar_t* words,float x,float y,float h,uint32_t color=muted) const {
         if(b.empty()) return x;
@@ -106,12 +136,12 @@ static uint32_t actionIcon(patrol::Action action) {
     switch(action) {
         case A::Freeze: case A::ToggleFreeze: case A::K9Contain: case A::PartnerWait: return FlorinidaIconFreeze;
         case A::Cuff: case A::ToggleCuff: case A::PartnerCuff: return FlorinidaIconCuffs;
-        case A::Drag: case A::PartnerFollow: return FlorinidaIconEscort;
-        case A::Seat: return FlorinidaIconSeat;
+        case A::Drag: case A::PartnerFollow: case A::PartnerNext: case A::PartnerChase: return FlorinidaIconEscort;
+        case A::Seat: case A::PartnerSeat: return FlorinidaIconSeat;
         case A::Release: case A::Unseat: case A::DriverOut: case A::PassengersOut: return FlorinidaIconPersonOut;
         case A::Book: case A::LockRadar: return FlorinidaIconLock;
         case A::Spawn: case A::Livery: case A::NextLivery: case A::Paint: case A::Pickup: case A::PartnerTransport: case A::PartnerJoin:
-        case A::RequestGround: case A::K9Enter: case A::K9Exit: return FlorinidaIconPatrolCar;
+        case A::RequestGround: case A::PartnerCar: case A::K9Enter: case A::K9Exit: return FlorinidaIconPatrolCar;
         case A::Issue: return FlorinidaMenuPistol;
         case A::Wear: return FlorinidaMenuShirt;
         case A::LightBar: case A::FlashPattern: case A::CyclePattern: return FlorinidaMenuLight;

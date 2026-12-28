@@ -10,7 +10,7 @@ static void exerciseControllerBindings(){
     settingsPath=file;padSample=readScriptedPad;rowBindings={};padRows.clear();
     constexpr UINT LB=XINPUT_GAMEPAD_LEFT_SHOULDER,RB=XINPUT_GAMEPAD_RIGHT_SHOULDER,A=XINPUT_GAMEPAD_A,
         X=XINPUT_GAMEPAD_X,Y=XINPUT_GAMEPAD_Y,Up_=XINPUT_GAMEPAD_DPAD_UP,Left_=XINPUT_GAMEPAD_DPAD_LEFT,Right_=XINPUT_GAMEPAD_DPAD_RIGHT;
-    // The shipped [Controller] defaults.
+    // An older file with its two-button chords (the shipped lone D-pad buttons are in pad-gestures.inc).
     chords={};chords[Toggle]=0xc0;chords[Up]=Up_;chords[Down]=XINPUT_GAMEPAD_DPAD_DOWN;chords[Select]=Right_;
     chords[Back]=Left_;chords[Phone]=Up_;chords[PhoneBack]=XINPUT_GAMEPAD_B;chords[ToolsToggle]=0x0180;
     chords[MarkTowKey]=0x0280;chords[Radial]=0x0140;
@@ -148,7 +148,7 @@ static void exerciseControllerBindings(){
         pad(taken);pad(0);require(editingRow && refused() && !boundChord(plateRow));
     }
     pad(LB|A);pad(0);require(positionNote==L"Conflicts with Fire department. Choose another.");
-    pad(Left_);pad(0);require(positionNote==L"D-pad Left and Right are target actions. Choose another.");
+    pad(Left_);pad(0);require(positionNote==L"One button alone belongs to the game. Choose another, two together.");
     pad(RB|A);pad(0);require(!editingRow && boundChord(plateRow)==(RB|A));
     pad(0);closeRadio();releaseHold();patrol::capturedAction.reset();
     pad(RB|A);require(!opened && patrol::capturedAction && patrol::capturedAction->action==patrol::Action::RadioPlate);
@@ -249,12 +249,12 @@ static void exerciseControllerBindings(){
     startControlEdit(Count+256+int(padRowFor(plateRow)-padRows.data()));
     pad(0);holdY();pad(0);require(!boundChord(plateRow) && !GetPrivateProfileStringW(L"RadioPad",L"768",L"",saved,384,file));
 
-    // Action wheel: appended before Count, Y (X is LARP shoot / VODKA shoulder) and LB + left stick click
+    // Action wheel: appended before Count, Y (X is LARP shoot / VODKA shoulder) and D-pad Down
     // by default, each giving way.
     static_assert(radialDefault==0x59);
-    require(Radial==Count-1 && !wcscmp(controlNames[Radial],L"Radial") && !wcscmp(controlLabels[Radial],L"Action wheel"));
+    require(Radial==Count-2 && QuickPartner==Count-1 && !wcscmp(controlNames[Radial],L"Radial") && !wcscmp(controlLabels[Radial],L"Action wheel"));
     require(GetPrivateProfileIntW(L"Keyboard",L"Radial",0,L".\\Florinida FR.ini")==radialDefault &&
-            GetPrivateProfileIntW(L"Controller",L"Radial",0,L".\\Florinida FR.ini")==0x0140);
+            GetPrivateProfileIntW(L"Controller",L"Radial",0,L".\\Florinida FR.ini")==XINPUT_GAMEPAD_DPAD_DOWN);
     keys[Radial]=keyboardBinding(controlNames[Radial],radialDefault);keys[QuickSeat]=0;
     require(keys[Radial]=='Y' && !resolveKeyConflict(Radial,"Action wheel"));
     keys[QuickSeat]='Y';require(resolveKeyConflict(Radial,"Action wheel") && !keys[Radial] && keys[QuickSeat]=='Y');
@@ -283,7 +283,7 @@ static void exerciseControllerBindings(){
 
     pad(0);clearBindingInput();closeRadio();releaseHold();page->buttons=0;
     settingsPath=originalPath;keys=originalKeys;chords=originalChords;rowBindings=originalBindings;padRows=originalPads;
-    padSample=originalSample;refreshControlLabels();patrol::captureActions=false;patrol::capturedAction.reset();
+    padSample=originalSample;patrol::captureActions=false;patrol::capturedAction.reset();
     require(DeleteFileW(file)!=0);
     puts("Controller bindings passed: Y bind, capture after neutral, cancel/clear, save, reload, routing, conflicts, write failure, pad loss, no leakage, Action wheel defaults.");
 }

@@ -21,7 +21,6 @@ struct PadCapture { bool armed; UINT chord; ULONGLONG since; };
 static PadCapture padCapture{};
 static UINT lastPadButtons=0;
 // The screen names the buttons of whatever was used last. A resting stick is not use.
-static bool padInUse=false;
 static void notePad(const menuInput::PadSample& now){
     const auto& p=now.pad;
     const auto pushed=[](SHORT v){return std::abs(int(v))>16000;};
@@ -66,11 +65,14 @@ static std::wstring padLabel(UINT chord){
     for(const auto& [mask,name]:names) if(chord&mask) out+=(out.empty()?L"":L" + ")+std::wstring(name);
     return out;
 }
-static void refreshControlLabels() {
-    freezeKey=keys[Freeze]?keyLabel(keys[Freeze])+L" / ":L"";
-    cuffKey=keys[Cuff]?keyLabel(keys[Cuff])+L" / ":L"";
-    pickupHint=keys[FleetPickup]?L"Police motor pool | Press "+keyLabel(keys[FleetPickup])+L" for vehicles":L"Police motor pool | Station services";
+// One button alone belongs to the game, except a D-pad button that the wheel holds and the radio wants twice.
+static bool lone(UINT chord) {return chord && !(chord&(chord-1));}
+static std::wstring padPress(Control c) {
+    const auto name=padLabel(chords[c]);
+    return !lone(chords[c])?name:c==Radial?L"hold "+name:c==Toggle?name+L" twice":name;
 }
+// What to press for a control on whatever the player used last.
+static std::wstring pressFor(Control c) {return padInUse && chords[c]?padPress(c):keyLabel(keys[c]);}
 static bool sameRow(const RowBinding& a,const RowBinding& b){return a.page==b.page && a.label==b.label;}
 static UINT boundKey(const RowBinding& row){
     for(UINT k=1;k<rowBindings.size();++k) if(rowBindings[k] && sameRow(*rowBindings[k],row)) return k;
@@ -94,15 +96,18 @@ static bool chordsOverlap(UINT a,UINT b){return a && b && ((a&b)==a || (a&b)==b)
 // Why a chord can't go to control self (-1 for a radio row) or the edited row; empty when free.
 static std::wstring padConflict(UINT chord,int self,const RowBinding* row){
     if(chord&padBind) return L"Y starts controller binding. Choose another.";
-    if(!menuNav(self) && (chord&(XINPUT_GAMEPAD_DPAD_LEFT|XINPUT_GAMEPAD_DPAD_RIGHT)))
-        return L"D-pad Left and Right are target actions. Choose another.";
     // One button alone is always something in the game, and the shortcut would act beside it.
-    if(chord && !(chord&(chord-1)) && !menuNav(self) && self!=Phone && self!=PhoneBack)
+    constexpr UINT dpadButtons=XINPUT_GAMEPAD_DPAD_UP|XINPUT_GAMEPAD_DPAD_DOWN|XINPUT_GAMEPAD_DPAD_LEFT|XINPUT_GAMEPAD_DPAD_RIGHT;
+    const bool gesture=lone(chord) && (chord&dpadButtons) && (self==Toggle || self==Radial || self==QuickPartner);
+    if(lone(chord) && !gesture && !menuNav(self) && self!=Phone && self!=PhoneBack)
         return L"One button alone belongs to the game. Choose another, two together.";
+    // Held, pressed twice or the partner's, and only while the radio is closed.
+    const auto gestureOf=[](int c){return (c==Toggle || c==Radial || c==QuickPartner) && lone(chords[c]);};
     for(int i=0;i<Count;++i){
         if(i==self || !chordsOverlap(chord,chords[i])) continue;
         // Menu navigation acts only while the radio is open, the phone only while it is closed.
-        if((menuNav(self) && (i==Phone || i==PhoneBack)) || (menuNav(i) && (self==Phone || self==PhoneBack))) continue;
+        if((menuNav(self) && (i==Phone || i==PhoneBack || gestureOf(i))) || (menuNav(i) && (self==Phone || self==PhoneBack || gesture))) continue;
+        if(gesture && gestureOf(i) && self!=QuickPartner && i!=QuickPartner) continue; // held and twice share a button
         if((self==QuickRadar && i==MarkTowKey) || (self==MarkTowKey && i==QuickRadar)) continue;
         return L"Conflicts with "+std::wstring(controlLabels[i])+L". Choose another.";
     }
@@ -172,7 +177,7 @@ static const std::vector<Choice>& hotkeyRows(){
     };
     auto pad=[](UINT chord){return chord?L"  /  "+padLabel(chord):std::wstring();};
     for(int i=0;i<Count;++i) add(std::wstring(controlLabels[i])+L"  /  "+
-        (i==MarkTowKey && keys[i]=='F'?L"F (native)":keyLabel(keys[i]))+pad(chords[i]),i);
+        (i==MarkTowKey && keys[i]=='F'?L"F (native)":keyLabel(keys[i]))+(chords[i]?L"  /  "+padPress(Control(i)):L""),i);
     for(UINT k=1;k<rowBindings.size();++k) if(rowBindings[k])
         add(rowBindings[k]->label+L"  /  "+keyLabel(k)+pad(boundChord(*rowBindings[k])),Count+static_cast<int>(k));
     for(size_t i=0;i<padRows.size();++i) if(!boundKey(padRows[i].row))
@@ -184,8 +189,9 @@ static void clearBindingInput(){
     editingRow.reset();editingControl.reset();enteringNumber=false;rowNumber=0;pendingShortcut.reset();padCapture={};
 }
 static void showBindingPrompt(const std::wstring& name,UINT key,UINT chord) {
-    positionNote=name+L" ["+keyLabel(key)+L" | "+padLabel(chord)+
-        L"]. Press a key or pad buttons. Esc/Y cancel, Del clears key, hold Y clears pad.";
+    positionNote=name+L" ["+keyLabel(key)+L" | "+padLabel(chord)+(padInUse?
+        L"]. Press the buttons together, then let go. Tap Y to cancel, hold Y to clear them.":
+        L"]. Press a key or pad buttons. Esc/Y cancel, Del clears key, hold Y clears pad.");
 }
 static void startControlEdit(int id){
     clearBindingInput();
@@ -266,7 +272,7 @@ static bool saveEditedKey(UINT key) {
     if(editingControl) {
         UINT next=clearing?0:key;
         if(!write(L"Keyboard",controlNames[*editingControl],std::to_wstring(next).c_str())) return false;
-        keys[*editingControl]=next;refreshControlLabels();
+        keys[*editingControl]=next;
     } else {
         if(!clearing) {
             std::wstring value=std::to_wstring(int(editingRow->page))+L"|"+editingRow->label;

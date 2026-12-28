@@ -17,6 +17,7 @@ inline void (*directionEnd)()=radialDirection::end;
 inline int (*directionPoll)(const XINPUT_GAMEPAD&)=radialDirection::poll;
 inline patrol::K9Status (*k9Snapshot)()=patrol::k9Status;
 inline void (*sceneDispatch)(patrol::Action,uint64_t,Ped)=patrol::send;
+inline patrol::PartnerView (*partnerSnapshot)()=patrol::partnerView;
 inline bool (*k9Dispatch)(patrol::Action,const patrol::K9Status&)=patrol::sendK9;
 
 enum class Kind : unsigned char { Empty, Command, Mdt, Booking, Talk };
@@ -48,6 +49,8 @@ inline Slots layout(const patrol::WheelContext& c) {
     if(!c.mdc && c.job==A::Photograph)s[5]=command(c.job,L"Photo",FlorinidaIconCamera,L"Photograph the evidence");
     if(!c.mdc && c.job==A::CollectEvidence)s[5]=command(c.job,L"Collect",FlorinidaIconEvidence,L"Bag the evidence");
     if(!c.mdc && c.job==A::TakeBags)s[5]=command(c.job,L"Bags",FlorinidaIconEvidence,L"Store or take bags");
+    // On foot a marked car waits for its truck there when nothing else does. A stop has a direction for it.
+    if(!c.mdc && c.job==A::Release && c.mode==patrol::WheelMode::OnFoot && c.tow.valid())s[5]=command(A::Tow,L"Tow Truck",FlorinidaIconTowHook,L"Marked vehicle");
     s[6]=command(A::RequestGround,L"Backup",FlorinidaIconPatrolCar,L"Ground unit");
     switch(c.mode) {
         case patrol::WheelMode::Custody:
@@ -88,6 +91,8 @@ inline Slots layout(const patrol::WheelContext& c) {
             s[4]=command(A::LockRadar,L"Lock Speed",FlorinidaIconLock,L"Fastest car, or release");
             s[2]=command(A::RequestAir,L"Air Support",FlorinidaIconHelicopter,L"Air unit");
             s[7]=command(A::RadioPlate,L"Run Plate",FlorinidaIconPlate,L"Vehicle ahead");
+            if(c.slot(A::GasService)>=0)s[3]=command(A::GasService,L"Repair + Fuel",FlorinidaIconPatrolCar,L"Arrow Gas");
+            else if(c.tow.valid())s[3]=command(A::Tow,L"Tow Truck",FlorinidaIconTowHook,L"Marked vehicle");
             break;
         case patrol::WheelMode::Pursuit:
             s[0]=command(A::Roadblock,L"Roadblock",FlorinidaIconRoadblock,L"Suspect vehicle");
@@ -202,6 +207,42 @@ inline FlorinidaRadialPayload composeK9(const patrol::K9Status& k,const Slots& s
     }
     return p;
 }
+// Partner page: the next step north, every other order always in the same direction.
+inline Slots partnerLayout(const patrol::PartnerView& v) {
+    using A=patrol::Action;
+    auto command=[&](A a,bool ok,const wchar_t* label,FlorinidaRadialIcon icon,const wchar_t* target) {
+        return Slot{Kind::Command,a,ok && !v.hurt,label,icon,v.hurt?L"Your partner is hurt":target};
+    };
+    auto next=command(A::PartnerNext,true,L"Next step",FlorinidaIconEscort,L"Your partner decides");
+    switch(v.next) {
+        case A::PartnerCuff: next.label=L"Next: Cuff"; next.icon=FlorinidaIconCuffs; break;
+        case A::PartnerSearch: next.label=L"Next: Search"; next.icon=FlorinidaIconSearchPerson; break;
+        case A::PartnerSeat: next.label=L"Next: To the car"; next.icon=FlorinidaIconSeat; break;
+        case A::PartnerWatch: next.label=L"Next: Guard"; next.icon=FlorinidaIconLock; break;
+        case A::PartnerCar: next.label=L"Next: Get in"; next.icon=FlorinidaIconPatrolCar; break;
+        case A::PartnerChase: next.label=L"Next: Chase"; break;
+        case A::PartnerFollow: next.label=L"Next: Follow"; break;
+        case A::PartnerWait: next.label=L"Next: Wait"; next.icon=FlorinidaIconFreeze; break;
+        default: next.enabled=false; if(!v.hurt) next.target=v.busy?L"Busy with your last order":L"Nothing to do now";
+    }
+    return {next,
+        command(A::PartnerFollow,true,L"Follow me",FlorinidaIconEscort,L"Stay with you and ride along"),
+        command(A::PartnerWait,true,L"Wait here",FlorinidaIconFreeze,L"Stay at this spot"),
+        command(A::PartnerCuff,v.loose,L"Cuff",FlorinidaIconCuffs,v.loose?L"The person you froze":L"Order someone to freeze first"),
+        command(A::PartnerCar,!v.aboard,L"Get in the car",FlorinidaIconPatrolCar,v.aboard?L"Already in the car":L"Sit down and wait for you"),
+        command(A::PartnerSearch,v.loose || v.held,L"Search",FlorinidaIconSearchPerson,v.loose || v.held?L"The person in custody":L"Order someone to freeze first"),
+        command(A::PartnerSeat,v.held && v.seat,L"Prisoner to car",FlorinidaIconSeat,!v.held?L"Cuff someone first":v.seat?L"Walk them there and seat them":L"No patrol car near"),
+        command(A::PartnerWatch,v.subject,L"Guard",FlorinidaIconLock,v.subject?L"The person in custody":L"Nobody in custody")};
+}
+inline FlorinidaRadialPayload composePartner(const patrol::PartnerView& v,const Slots& s,int highlight,bool pad) {
+    auto p=compose({},s,highlight,pad);
+    wcsncpy_s(p.context,L"Partner",_TRUNCATE);
+    if(highlight<0) {
+        wcsncpy_s(p.title,L"Choose an order",_TRUNCATE);
+        wcsncpy_s(p.target,v.hurt?L"Your partner is hurt":v.busy?L"Busy with your last order":v.aboard?L"In the car":L"Ready",_TRUNCATE);
+    } else wcsncpy_s(p.target,s[static_cast<size_t>(highlight)].target,_TRUNCATE);
+    return p;
+}
 // The page switch: K (J when K opens the wheel) on the keyboard, A on the pad unless the opener uses it.
 inline UINT k9Key(UINT opener) { return opener=='K'?'J':'K'; }
 inline UINT k9Button(UINT opener) {
@@ -214,24 +255,40 @@ inline const wchar_t* k9ButtonLabel(UINT b) {
 }
 
 // Open-wheel state, pinned from begin() until close.
-enum class WheelPage : unsigned char { Main, K9, Scene };
+enum class WheelPage : unsigned char { Main, K9, Scene, Partner };
 inline bool isOpen=false, padMode=false, visible=false;
 inline WheelPage wheelPage=WheelPage::Main;
 inline patrol::WheelContext shown{};
 inline patrol::K9Status k9Shown{};     // pinned at open, so the aim from before the wheel is kept
+inline patrol::PartnerView partnerShown{}; // pinned at open too; without a partner their page is left out
 inline Slots slots{};
 inline int selected=-1, painted=-1;   // painted: the highlight the player last saw
 inline HWND window=nullptr;
 inline const wchar_t* switchHint=nullptr; // set by the input layer before begin(); null: no K9 page
 
 inline bool active() { return isOpen; }
-inline const wchar_t* nextName() { return wheelPage==WheelPage::Main?L"K9":wheelPage==WheelPage::K9?L"SCENE":L"MAIN"; }
+inline WheelPage following() {
+    switch(wheelPage) {
+        case WheelPage::Main: return partnerShown.ped.valid()?WheelPage::Partner:WheelPage::K9;
+        case WheelPage::Partner: return WheelPage::K9;
+        case WheelPage::K9: return WheelPage::Scene;
+        default: return WheelPage::Main;
+    }
+}
+inline const wchar_t* nextName() {
+    switch(following()) {
+        case WheelPage::Partner: return L"PARTNER";
+        case WheelPage::K9: return L"K9";
+        case WheelPage::Scene: return L"SCENE";
+        default: return L"MAIN";
+    }
+}
 inline bool controller() { return isOpen && padMode; }
 inline bool k9() { return isOpen && wheelPage==WheelPage::K9; }
 inline void cancel() {
     if(isOpen) directionEnd();
     isOpen=padMode=visible=false; wheelPage=WheelPage::Main;
-    shown={}; k9Shown={}; slots={}; selected=painted=-1; window=nullptr;
+    shown={}; k9Shown={}; partnerShown={}; slots={}; selected=painted=-1; window=nullptr;
 }
 // False (nothing opened) without a renderer export or with nothing to show for this mode.
 inline bool begin(HWND game,bool pad) {
@@ -239,15 +296,15 @@ inline bool begin(HWND game,bool pad) {
     if(!draw) return false;
     const patrol::WheelContext c=snapshot();
     if(c.mode==patrol::WheelMode::None || !c.generation) return false;
-    shown=c; k9Shown=k9Snapshot(); slots=layout(c); padMode=pad; isOpen=true; window=game;
+    shown=c; k9Shown=k9Snapshot(); partnerShown=partnerSnapshot(); slots=layout(c); padMode=pad; isOpen=true; window=game;
     directionBegin(game,pad);
     return true;
 }
-// Context page, K9, Scene, and round again; the highlight and aim start over.
+// Context page, the partner's when there is one, K9, Scene, and round again; the highlight and aim start over.
 inline bool nextPage() {
     if(!isOpen || !switchHint) return false;
-    wheelPage=wheelPage==WheelPage::Main?WheelPage::K9:wheelPage==WheelPage::K9?WheelPage::Scene:WheelPage::Main;
-    slots=wheelPage==WheelPage::K9?k9Layout(k9Shown):wheelPage==WheelPage::Scene?sceneLayout(shown):layout(shown);
+    wheelPage=following();
+    slots=wheelPage==WheelPage::Partner?partnerLayout(partnerShown):wheelPage==WheelPage::K9?k9Layout(k9Shown):wheelPage==WheelPage::Scene?sceneLayout(shown):layout(shown);
     selected=painted=-1;
     directionEnd(); directionBegin(window,padMode);
     return true;
@@ -260,10 +317,10 @@ inline void update(const XINPUT_GAMEPAD& pad) {
 // Call between the HUD draw and publish. A missing or refusing renderer closes the wheel.
 inline bool paint() {
     if(!isOpen) return false;
-    FlorinidaRadialPayload p=wheelPage==WheelPage::K9?composeK9(k9Shown,slots,selected,padMode):
+    FlorinidaRadialPayload p=wheelPage==WheelPage::Partner?composePartner(partnerShown,slots,selected,padMode):wheelPage==WheelPage::K9?composeK9(k9Shown,slots,selected,padMode):
         wheelPage==WheelPage::Scene?composeScene(slots,selected,padMode):compose(shown,slots,selected,padMode);
     if(switchHint) swprintf_s(p.footer,L"Release to select   %ls %ls   %ls to cancel",switchHint,
-        wheelPage==WheelPage::Main?L"K9":wheelPage==WheelPage::K9?L"Scene":L"Back",padMode?L"B":L"Esc");
+        following()==WheelPage::Partner?L"Partner":following()==WheelPage::K9?L"K9":following()==WheelPage::Scene?L"Scene":L"Back",padMode?L"B":L"Esc");
     if(!draw || !draw(&p)) { cancel(); return false; }
     visible=true; painted=selected;
     return true;
@@ -280,10 +337,18 @@ inline bool release(Ped* booking=nullptr,const wchar_t** refused=nullptr,patrol:
     const Slot pick=painted>=0?slots[static_cast<size_t>(painted)]:Slot{};
     const patrol::WheelContext pinned=shown;
     const patrol::K9Status dog=k9Shown;
+    const patrol::PartnerView mate=partnerShown;
     const WheelPage from=wheelPage;
     cancel(); // closed before acting, so a re-entrant release cannot act twice
     if(!seen || !pick.enabled) return false;
     if(from==WheelPage::Scene) {sceneDispatch(pick.action,0,{});return false;}
+    if(from==WheelPage::Partner) {
+        const auto live=partnerSnapshot();
+        if(live.generation!=mate.generation || live.ped!=mate.ped) return refuse(L"Your partner changed. Open the wheel again.");
+        // The next step goes out with the person it was shown for, an order with the partner it is meant for.
+        sceneDispatch(pick.action,0,pick.action==patrol::Action::PartnerNext?mate.about:mate.ped);
+        return false;
+    }
     if(from==WheelPage::K9) {
         // Stale shift, serial or dog: nothing sent. sendK9 rechecks the pinned target or adoptee itself.
         if(pick.kind!=Kind::Command) return false;

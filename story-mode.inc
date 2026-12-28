@@ -4,8 +4,10 @@
 static constexpr ULONGLONG storyHoldMs=2000,storyHintMs=600,storyNoticeMs=8000;
 static ULONGLONG storyHold=0; // when the way back went down; 0: not held
 static bool storyHinted=false,storyTold=false;
+// The game holds the lone D-pad button for itself, so there the way back is both sticks.
+static UINT storyChord() {return lone(chords[Toggle])?UINT(XINPUT_GAMEPAD_LEFT_THUMB|XINPUT_GAMEPAD_RIGHT_THUMB):chords[Toggle];}
 static std::wstring storyWayBack() {
-    return L"Hold "+(padInUse && chords[Toggle]?padLabel(chords[Toggle]):keyLabel(keys[Toggle]))+L" for 2 seconds to bring police back.";
+    return L"Hold "+(padInUse && chords[Toggle]?padLabel(storyChord()):keyLabel(keys[Toggle]))+L" for 2 seconds to bring police back.";
 }
 static bool storyKeyDown() {return keys[Toggle] && (GetAsyncKeyState(int(keys[Toggle]))&0x8000)!=0;}
 static void storyNotice(const std::wstring& words) {inform(words.c_str());noticeUntil=GetTickCount64()+storyNoticeMs;}
@@ -22,7 +24,7 @@ static void setStory(bool on) {
     saveDispatchSetting(L"Mode",L"Story",on?1u:0u,"story mode");
     record(on?"Mode / story / police off":"Mode / police / back on");
     if(on) storyNotice(L"Story mode. "+storyWayBack());
-    else storyNotice(L"Police is back. Press "+(padInUse && chords[Toggle]?padLabel(chords[Toggle]):keyLabel(keys[Toggle]))+L" for the radio.");
+    else storyNotice(L"Police is back. Press "+pressFor(Toggle)+L" for the radio.");
 }
 // True while story mode is on: tick() then does nothing else.
 static bool storyTick(HWND game,LONG published) {
@@ -35,7 +37,8 @@ static bool storyTick(HWND game,LONG published) {
     const auto now=GetTickCount64();
     const auto pad=padSample(now);
     notePad(pad);
-    const bool buttons=pad.connected && chords[Toggle] && (pad.pad.wButtons&chords[Toggle])==chords[Toggle];
+    const UINT back=storyChord();
+    const bool buttons=pad.connected && back && (pad.pad.wButtons&back)==back;
     const bool key=storyKeyDown() && !(GetAsyncKeyState(VK_MENU)&0x8000) && !(GetAsyncKeyState(VK_CONTROL)&0x8000);
     if(!buttons && !key) {storyHold=0;storyHinted=false;}
     else if(!storyHold) storyHold=now;

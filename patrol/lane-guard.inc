@@ -37,26 +37,29 @@ struct LaneGuard {
         for(const auto& s:slowed)pace(s.driver,openSpeed);
         slowed.clear();
     }
-    static bool approaching(Vehicle car){
-        const auto at=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(trafficStop.vehicle,position(car));
+    static bool approaching(Vehicle car,Vehicle block){
+        const auto at=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(block,position(car));
         return at.y>-behind && at.y<ahead && std::abs(at.x)<lanes && std::abs(at.z)<5.f &&
-            std::abs(std::remainder(vh::invoke<float>(headingOf,car)-vh::invoke<float>(headingOf,trafficStop.vehicle),6.283185307f))<.6f;
+            std::abs(std::remainder(vh::invoke<float>(headingOf,car)-vh::invoke<float>(headingOf,block),6.283185307f))<.6f;
     }
-    // covered: a patrol unit is already assigned.
-    void tick(Ped me,bool duty,bool covered,ULONGLONG now){
-        if(!duty || !holding()){
+    // covered: a patrol unit is already assigned. unit: a parked backup car, which holds back traffic when no lane stop does.
+    void tick(Ped me,bool duty,bool covered,ULONGLONG now,Vehicle unit={}){
+        const bool stopped=duty && holding();
+        const auto block=stopped?trafficStop.vehicle:duty?unit:Vehicle{};
+        if(!stopped)asked={};
+        if(!block.valid() || !exists(block)){
             if(!slowed.empty())release();
-            asked={};return;
+            return;
         }
         if(now<next)return;
         next=now+600;
-        if(asked!=trafficStop.vehicle){
+        if(stopped && asked!=trafficStop.vehicle){
             asked=trafficStop.vehicle;
             if(!covered){std::lock_guard<std::mutex> lock(gate);laneCoverWanted=true;}
         }
         if(!vh::runtime.exists(TrafficStop::cruiseSpeed) || !vh::runtime.exists(headingOf))return;
         for(size_t i=slowed.size();i-->0;){
-            if(exists(slowed[i].car) && vh::invoke<Ped>(driverAt,slowed[i].car,-1)==slowed[i].driver && approaching(slowed[i].car))continue;
+            if(exists(slowed[i].car) && vh::invoke<Ped>(driverAt,slowed[i].car,-1)==slowed[i].driver && approaching(slowed[i].car,block))continue;
             pace(slowed[i].driver,openSpeed);
             slowed.erase(slowed.begin()+static_cast<std::ptrdiff_t>(i));
         }
@@ -64,7 +67,7 @@ struct LaneGuard {
         if(!readNearbyVehicles(me,cars))return;
         for(const auto car:cars){
             if(slowed.size()>=most)break;
-            if(car==trafficStop.vehicle || car==lastFleetCar || car==transport || GET_ENTITY_SPEED(car)<=slowSpeed || !approaching(car))continue;
+            if(car==block || car==trafficStop.vehicle || car==lastFleetCar || car==transport || GET_ENTITY_SPEED(car)<=slowSpeed || !approaching(car,block))continue;
             const auto driver=vh::invoke<Ped>(driverAt,car,-1);
             // Ordinary traffic only: never a player, a story or service driver, or one of ours.
             if(!exists(driver) || IS_PED_A_PLAYER(driver) || IS_ENTITY_A_MISSION_ENTITY(driver) || IS_ENTITY_A_MISSION_ENTITY(car) ||

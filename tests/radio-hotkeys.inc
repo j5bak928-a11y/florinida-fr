@@ -103,7 +103,7 @@ static void exerciseRadioHotkeys(){
         rowBindings[VK_F20]=savedRow;
         keys[Up]=VK_F18;keys[QuickSeat]=VK_UP;refused(Up,VK_UP);
     }
-    clearBindingInput();settingsPath=originalPath;keys=originalKeys;rowBindings=originalBindings;refreshControlLabels();
+    clearBindingInput();settingsPath=originalPath;keys=originalKeys;rowBindings=originalBindings;
     patrol::captureActions=false;patrol::capturedAction.reset();closeRadio();releaseHold();
     require(DeleteFileW(file)!=0);
     puts("Radio bindings passed: assign, conflict, reload, direct field dispatch, numbered selection, rebind, cancel and clear.");

@@ -1816,6 +1816,24 @@ static void exerciseResponders() {
     }
     expect(patrolRolls==3 && carReleases==2 && carRemovals==3 && crewRemovals==4);
     expect(service.request(Action::RequestEMS,player,shift,appearanceReady).find(L"injured person")!=std::wstring::npos);
+    {
+        // Why EMS does not come. Somebody dead is offered to the coroner; asking again sends one.
+        const auto oldSuspect=suspect;const auto oldFollower=followerPosition;const bool oldDead=deadSubject;
+        const auto ask=[&]{return service.request(Action::RequestEMS,player,shift,appearanceReady);};
+        suspect=civilian;patientHealth=0;deadSubject=true;followerPosition={0,3.f,0,0};
+        expect(!service.coronerBody(player).valid());
+        expect(ask()==L"This person is dead. EMS cannot help them. Ask for EMS again to send the coroner." && !service.units[2].car.valid());
+        expect(service.coronerBody(player)==civilian);
+        followerPosition={0,40.f,0,0};expect(!service.coronerBody(player).valid());
+        // Hurt, but too far off to point at: how far.
+        deadSubject=false;patientHealth=35;followerPosition={0,24.f,0,0};
+        expect(ask()==L"Get closer to the injured person. They are 24 m away.");
+        // Fine: nobody to treat, and no offer left over.
+        patientHealth=100;followerPosition={0,3.f,0,0};
+        expect(ask().find(L"Nobody here needs EMS.")==0 && !service.coronerBody(player).valid());
+        suspect=oldSuspect;followerPosition=oldFollower;deadSubject=oldDead;
+        puts("EMS refusals name the reason; a dead person is offered to the coroner.");
+    }
     patientHealth=35;
     refuseSeat=true;
     expect(service.request(Action::RequestEMS,player,shift,appearanceReady).find(L"assignment failed")!=std::wstring::npos);
@@ -1952,11 +1970,16 @@ static void exerciseResponders() {
                 service.tick(made,spec,player,t);return made;
             };
             auto unit=stuck();
-            service.tick(unit,spec,player,t+10500);expect(!setDowns && unit.nextDrive>t+10500);
+            if(kind==0){
+                // Backup: a second order after four seconds standing still, the clear lane after ten.
+                service.tick(unit,spec,player,t+3500);expect(!unit.stuckOrders);
+                service.tick(unit,spec,player,t+4500);expect(unit.stuckOrders==1 && !setDowns);
+                service.tick(unit,spec,player,t+9000);expect(!setDowns);
+            }else{service.tick(unit,spec,player,t+10500);expect(!setDowns && unit.nextDrive>t+10500);}
             unit.expires=t+20000;
-            service.tick(unit,spec,player,t+19000);
+            service.tick(unit,spec,player,t+(kind==0?10500:19000));
             const float left=distance(padPosition,{});
-            expect(setDowns==1 && unit.phase==Responders::Phase::EnRoute && left>=35.f && left<130.f && unit.expires>=t+79000);
+            expect(setDowns==1 && unit.phase==Responders::Phase::EnRoute && left>=35.f && left<130.f && unit.expires>=t+70000);
             // Never twice.
             service.tick(unit,spec,player,t+19500);service.tick(unit,spec,player,t+30000);service.tick(unit,spec,player,t+39000);
             expect(setDowns==1);
@@ -1973,6 +1996,12 @@ static void exerciseResponders() {
             service.tick(unit,spec,player,t+20000);expect(!setDowns && unitHalts==stops);
             service.tick(unit,spec,player,t+41000);expect(!setDowns && unitHalts==stops+1);
             unitCarSpeed=0;service.tick(unit,spec,player,t+44000);expect(setDowns==1);
+            if(kind==0){
+                // In plain view 80 m away: the officer gets out and comes on foot instead.
+                unit=stuck();padPosition={0,-80.f,0,0};carSeen=true;unitCarSpeed=0;
+                service.tick(unit,spec,player,t+5000);expect(unit.phase==Responders::Phase::EnRoute && aboard);
+                service.tick(unit,spec,player,t+10500);expect(!setDowns && unit.phase==Responders::Phase::Parking && !aboard);
+            }
             unitCarSpeed=0;carSeen=laneSeen=false;
         }
         {
@@ -2015,6 +2044,38 @@ static void exerciseResponders() {
             idle();service.orderPartner(player,shift,Action::PartnerCuff);run(now);
             unit.orderUntil=1;run(now+500);
             expect(!unit.order && stage==Custody::Stopped && sceneNotices.back()==L"Officer could not reach the subject.");
+            // Unasked, for somebody this call is about: cuffs after six seconds, then the search, then stands guard.
+            medicPosition.reset();idle();incidentPeds[0]=civilian;
+            run(now);expect(!unit.order && unit.helpPerson==civilian);
+            unit.helpSince-=6100;run(now+500);
+            expect(unit.order==Action::PartnerCuff && unit.orderPerson==civilian && sceneNotices.back()==L"Officer moving in to cuff the subject.");
+            idle();incidentPeds[0]=civilian;stage=Custody::Cuffed;cuffs=true;
+            run(now);expect(unit.helpPerson==civilian && unit.guarding==civilian);
+            unit.helpSince-=4100;run(now+500);expect(unit.order==Action::PartnerSearch);
+            unit.order.reset();evidenceDesk.searched.push_back({civilian,evidence::Person,L"Nothing found."});
+            medicPosition=followerPosition;medicPosition->x+=1.2f;
+            run(now+1000);expect(!unit.order && unit.guarding==civilian && service.guards(civilian));
+            // One guard is enough, and nobody walks up while the player has the prisoner by the arm.
+            {auto other=fresh(Responders::Phase::Working,{});expect(!service.assist(other,player,now+1500) && !other.guarding.valid());}
+            stage=Custody::Dragging;run(now+2000);expect(!unit.guarding.valid() && !service.guards(civilian));
+            // Not for a person the player merely stopped, nor the driver at a traffic stop.
+            medicPosition.reset();idle();run(now);expect(!unit.helpPerson.valid());
+            idle();incidentPeds[0]=trafficStop.driver=civilian;run(now);expect(!unit.helpPerson.valid());trafficStop.driver={};
+            // Their car holds back traffic while they are out of it.
+            idle();expect(service.blocker()==car);unit.phase=Responders::Phase::EnRoute;expect(!service.blocker().valid());
+            // The next call: back to the car and after the player. Without a call they stay, and up close too.
+            const auto quiet=[&]{idle();suspect={};stage=Custody::None;aboard=false;};
+            const auto boards=boardOrders;
+            quiet();officerPosition={0,200.f,0,0};run(now);expect(!unit.joining && boardOrders==boards);
+            quiet();service.onCall=true;officerPosition={0,20.f,0,0};run(now);expect(!unit.joining);
+            quiet();officerPosition={0,200.f,0,0};run(now);expect(unit.joining);
+            run(now+500);expect(boardOrders==boards+1 && aboard && unit.phase==Responders::Phase::Working);
+            run(now+1000);expect(!unit.joining && unit.phase==Responders::Phase::EnRoute && unit.car.valid() &&
+                sceneNotices.back()==L"Patrol backup following you to the next call.");
+            run(now+1500);expect(unit.phase==Responders::Phase::EnRoute && distance(unit.scene,officerPosition)<1.f);
+            // The call ended before they got in: they stay.
+            quiet();run(now);service.onCall=false;run(now+500);expect(!unit.joining && unit.phase==Responders::Phase::Working && boardOrders==boards+1);
+            officerPosition={};aboard=false;incidentPeds={};
             unit=before;sceneNotices=notices;medicPosition.reset();evidenceDesk.searched.clear();
             officer=oldOwner;compliance=oldCompliance;freezeOwnsTasks=oldTasks;cuffApplied=false;cuffs=false;suspect={};stage=Custody::None;
             puts("Backup officer orders: cuff and search on foot, custody stays with the player, cancelled orders reported.");

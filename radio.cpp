@@ -77,6 +77,7 @@ static void cancelLicenseRequest();
 }
 static Choice link(const wchar_t* name,Page next) { return {name,{},"",Tool::Navigate,int(next)}; }
 static Choice action(const wchar_t* name,patrol::Action cmd,uint64_t key=0) { return {name,{},"",Tool::PatrolAction,int(cmd),key}; }
+static bool padInUse=false; // the player last touched the controller (radio-hotkeys.inc, notePad)
 #include "dialogue-menu.inc"
 static Page requestsOrigin=Page::Radio,dialogueOrigin=Page::Patrol;
 static patrolAudio::Radio radioAudio;
@@ -204,7 +205,8 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
         link(L"Radio traffic",Page::Transmissions),action(L"Dismiss responding units",A::DismissResponders),
         action(L"Cancel recovery",A::CancelRecovery),action(L"Motorcycle backup",A::RequestGround,patrol::MotorcycleBackup),action(L"Roadblock with spikes",A::Roadblock),
         action(L"Ride with partner",A::PartnerJoin),action(L"Partner: follow me",A::PartnerFollow),action(L"Partner: wait here",A::PartnerWait),
-        action(L"Partner: watch prisoner",A::PartnerWatch),action(L"Send partner home",A::PartnerLeave)};
+        action(L"Partner: watch prisoner",A::PartnerWatch),action(L"Send partner home",A::PartnerLeave),
+        action(L"Partner: next step",A::PartnerNext),action(L"Partner: get in the car",A::PartnerCar),action(L"Partner: prisoner to the car",A::PartnerSeat)};
     if(menu==Page::Requests) return assistance;
     static const Choice stopLink=link(L"Traffic stop",Page::Traffic);
     static const auto askID=action(L"Ask for ID",A::AskID);
@@ -424,7 +426,8 @@ static patrol::RowGuide guideFor(const Choice& row){
 }
 static const wchar_t* detail() {
     if(menu==Page::Hotkeys && positionNote.empty() && selected+1==choices(state).size()) return L"Puts every key, controller button and shortcut back to how the mod shipped. Other settings stay.";
-    if(menu==Page::Hotkeys && positionNote.empty()) return L"Choose a control to rebind by key or controller. F3 or holding Y binds any radio row. F2 cycles patterns in Emergency lighting.";
+    if(menu==Page::Hotkeys && positionNote.empty()) return padInUse?L"Choose a control to rebind by key or controller. Holding Y on any radio row binds that row.":
+        L"Choose a control to rebind by key or controller. F3 or holding Y binds any radio row. F2 cycles patterns in Emergency lighting.";
     if(menu==Page::Dialogue && (patrol::conversation().subject.valid() || positionNote.empty())) return conversationMenu::detail();
     if(!positionNote.empty()) return positionNote.c_str();
     if(const auto& rows=choices(state);selected<rows.size()) {
@@ -443,7 +446,7 @@ static const wchar_t* detail() {
     }
     if(menu==Page::Dispatch) return dispatchSettingsDetail(selected);
     if(menu==Page::Lighting){
-        if(selected<patrol::lightPresetCount)return L"F2 cycles presets.\nN cycles siren stages.";
+        if(selected<patrol::lightPresetCount)return padInUse?L"Choose a preset. The siren button cycles its stages.":L"F2 cycles presets.\nN cycles siren stages.";
         switch(lightStatus){
             case ffrlight::notLoaded: return L"Needs a VIbrant FR build with reflected light. Off keeps the light bar alone.";
             case ffrlight::unavailable: return L"Reflected light is unavailable. VIbrant FR could not verify the light functions or stopped them. The light bar is unaffected.";
@@ -514,12 +517,12 @@ static const wchar_t* detail() {
 }
 
 enum Control { Toggle, Up, Down, Select, Back, Phone, PhoneBack, Freeze, Cuff, ToolsToggle, FleetPickup,
-    QuickFreeze, QuickCuff, QuickDrag, QuickSeat, QuickMDT, QuickStop, FieldAction, MarkTowKey, QuickRadar, QuickTackle, QuickReady, QuickLock, Radial, Count };
+    QuickFreeze, QuickCuff, QuickDrag, QuickSeat, QuickMDT, QuickStop, FieldAction, MarkTowKey, QuickRadar, QuickTackle, QuickReady, QuickLock, Radial, QuickPartner, Count };
 static constexpr const wchar_t* controlNames[]{L"Toggle",L"Up",L"Down",L"Select",L"Back",L"PhoneOpen",L"PhoneBack",L"Freeze",L"Cuff",L"ToolsToggle",L"FleetPickup",
-    L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow",L"QuickRadar",L"QuickTackle",L"QuickReady",L"QuickLock",L"Radial"};
+    L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow",L"QuickRadar",L"QuickTackle",L"QuickReady",L"QuickLock",L"Radial",L"QuickPartner"};
 static constexpr const wchar_t* controlLabels[]{L"Open radio",L"Browse up",L"Browse down",L"Select",L"Back",L"Phone open",L"Phone back",L"Context left",L"Context right",L"Coordinate tools",L"Motor pool pickup",
     L"Freeze",L"Cuff",L"Escort",L"Seat",L"Mobile data terminal",L"Pull over",L"Suggested action",L"Mark empty car for tow",L"ALPR and lidar (driver)",L"Tackle",
-    L"Ready stance (hand by holster)",L"Lock radar speed (driver)",L"Action wheel"};
+    L"Ready stance (hand by holster)",L"Lock radar speed (driver)",L"Action wheel",L"Partner: next step"};
 static_assert(std::size(controlNames)==Count && std::size(controlLabels)==Count);
 static std::array<UINT,Count> keys,chords;
 static std::array<bool,Count> held;
@@ -541,7 +544,6 @@ static std::optional<patrol::Site> deskSite; // the station point the player sta
 static bool atBay=false; // stopped in the workshop bay
 // Off duty only the duty point works. On duty the others do.
 static bool deskReady() { return deskSite && (state==State::Off)==(*deskSite==patrol::Duty); }
-static std::wstring pickupHint,freezeKey,cuffKey;
 static unsigned targetMask;
 static patrol::FieldHint displayedField;
 static patrol::FieldHint pendingTalk;
@@ -735,6 +737,13 @@ static bool tackleAllowed(){return state!=State::Off && !opened && !ownsHold && 
 static constexpr UINT readyDefault='Z';
 // 0.8.0 action wheel: Y by default. X is LARP's shoot_key and VODKA's SwitchShoulder.
 static constexpr UINT radialDefault='Y';
+// The one button for the partner's next step. Without a partner its key and button stay the game's.
+static bool partnerTold=false; // what it does is said once, when the first partner joins
+static bool partnerAllowed(){
+    return state!=State::Off && !opened && !ownsHold && !editingRow && !editingControl && !enteringNumber &&
+        (!page || InterlockedCompareExchange(&page->open,0,0)==0) && (keys[QuickPartner] || chords[QuickPartner]) &&
+        actionWheel::partnerSnapshot().ped.valid();
+}
 static bool readyAllowed(){return state!=State::Off && !opened && !ownsHold && (keys[QuickReady] || chords[QuickReady]) && patrol::readyStanceAvailable();}
 // In a vehicle N is the game's horn/siren (Code 2 -> 3 -> 1). A fresh press there is never
 // taken, menu open or not, unless the key also has another radio meaning.
@@ -763,9 +772,11 @@ static std::wstring closedNotice(){
     const auto now=GetTickCount64();
     const bool side=now<offerSideUntil;
     if(now>=noticeUntil) return side?offerSideNotice:std::wstring{};
-    if(!side || !offerLive()) return notice;
+    if(!offerLive()) return notice;
     const std::wstring prompt=dispatchPrompt;
-    return prompt+offerSideNotice+L" | "+notice.substr(prompt.size());
+    // The radio opens on this call with Accept chosen and Decline under it.
+    const auto answer=padInUse && chords[Toggle]?L"Dispatch | "+padPress(Toggle)+L", then "+padLabel(menuButton(XINPUT_GAMEPAD_A)?UINT(XINPUT_GAMEPAD_A):chords[Select])+L" to accept | ":prompt;
+    return answer+(side?offerSideNotice+L" | ":L"")+notice.substr(prompt.size());
 }
 // Y or N on the visible banner. Shift is sprint, not a chord. keyInput() asks this before the row
 // shortcuts; a press another handler already owns is never an answer.
@@ -826,6 +837,7 @@ static bool capture(UINT vk,bool down) {
     }
     // One toggle per physical press: repeats stay captured with no new event, so holding Z never re-toggles.
     if(readyAllowed() && gameFocused() && vk==keys[QuickReady] && !shortcut) shortcut=QuickReady;
+    if(vk==keys[QuickPartner] && !shortcut && gameFocused() && partnerAllowed()) shortcut=QuickPartner;
     // Why a Tackle press wasn't taken. Logged from tick(), never from the hook.
     if(vk==keys[QuickTackle] && firstDown && !captured[vk] && gameFocused() && shortcut!=QuickTackle)
         tackleDrop=opened?"menu open":state==State::Off?"off duty":phoneRequested?"phone open":
@@ -1614,7 +1626,7 @@ static void drawHud(HWND game) {
     static ULONGLONG nextStatusPaint=0;
     look::motion();
     const bool interactive=opened || tutorial::visible() || actionWheel::active() || targetMask || displayedField.label || shown!=Tool::None || pickupAvailable() || GetTickCount64()<noticeUntil ||
-        GetTickCount64()<offerSideUntil || patrol::breathTester().since;
+        GetTickCount64()<offerSideUntil || patrol::breathTester().since || patrol::holdView().on;
     if (interactive) {
         nextStatusPaint=0;
         paintMenu(game);
@@ -1856,7 +1868,7 @@ static void tick() {
         bool latched=i==Select || i==Toggle || i==ToolsToggle || i==Freeze || i==Cuff || i>=FleetPickup ||
             (opened && (i==Up || i==Down || i==Back));
         pressed[i]=(!latched && k && !responseHeld[k] && (captured[k] || (GetAsyncKeyState((int)k)&0x8000))) ||
-            (chords[i] && (pad & chords[i])==chords[i]);
+            (chords[i] && !((i==Toggle || i==QuickPartner) && lone(chords[i])) && (pad & chords[i])==chords[i]);
     }
     std::optional<Control> tap;
     if(!keyEvents.empty()) {tap=keyEvents.front();keyEvents.pop_front();}
@@ -1909,8 +1921,12 @@ static void tick() {
     UINT padEdge=wasFocused?(pad & ~previousPad):0;
     previousPad=pad;
     const auto primary=contextButton(targetMask,true),secondary=contextButton(targetMask,false);
-    bool targetFreeze=primary.label && ((padEdge & XINPUT_GAMEPAD_DPAD_LEFT) || edge(Freeze));
-    bool targetCuff=secondary.label && ((padEdge & XINPUT_GAMEPAD_DPAD_RIGHT) || edge(Cuff));
+    const bool targetFreeze=primary.label && edge(Freeze),targetCuff=secondary.label && edge(Cuff);
+    const bool radioTwice=std::exchange(padRadio,false),partnerPress=std::exchange(padPartner,false);
+    if(!partnerTold && inputNow>=noticeUntil && partnerAllowed()) {
+        partnerTold=true;
+        inform((L"Press "+pressFor(QuickPartner)+L" and your partner does the next step. More orders are on the action wheel.").c_str());
+    }
     const bool rowWithdrawn=opened && menu==Page::Traffic && refreshNewSpot();
     // Pressed alone and fresh, so LB + A stays its own shortcut and a held button acts once.
     const auto menuPress=[&](UINT button){return opened && pad==button && (padEdge&button) && menuButton(button);};
@@ -1942,8 +1958,9 @@ static void tick() {
         terminal::beginBooking(walkPress.action,walkPress.action==patrol::Action::Book?walkPress.ped:Ped{});
         if(opened)padDrain=true;
     }
-    else if(edge(Toggle) || edge(ToolsToggle)) toggle(edge(Toggle)?(patrol::trafficStopActive()?Page::Traffic:
-        !opened && atBay && state!=State::Off && !patrol::playerOnFoot()?Page::Workshop:Page::Radio):Page::Tools);
+    else if(radioTwice && !opened && offerLive()) {toggle(Page::Radio);if(opened) {selected=0;padDrain=true;}}
+    else if(edge(Toggle) || edge(ToolsToggle) || radioTwice) {toggle(edge(Toggle) || radioTwice?(patrol::trafficStopActive()?Page::Traffic:
+        !opened && atBay && state!=State::Off && !patrol::playerOnFoot()?Page::Workshop:Page::Radio):Page::Tools);if(radioTwice) padDrain=true;}
     else if(!opened && patrolShortcutsEnabled() && patrol::canToggleRadar() && edge(QuickRadar))patrol::send(patrol::Action::ToggleRadar);
     else if(!opened && patrolShortcutsEnabled() && patrol::canToggleRadar() && edge(QuickLock))patrol::send(patrol::Action::LockRadar);
     else if(!opened && lastField.label && edge(lastField.action==patrol::Action::MarkTowVehicle?MarkTowKey:FieldAction)) {
@@ -1965,6 +1982,7 @@ static void tick() {
         }
     }
     // Live aim and the running subject are resolved on the script thread; Num 2 stays cuff only.
+    else if((edge(QuickPartner) || partnerPress) && partnerAllowed()) patrol::send(patrol::Action::PartnerNext);
     else if(readyAllowed() && edge(QuickReady)) patrol::send(patrol::Action::ReadyStance);
     else if(tackleAllowed() && edge(QuickTackle)) {
         if(phoneRequested){phoneRequested=false;phoneCleared=true;}
@@ -2090,20 +2108,20 @@ static bool resolvePadConflict(Control c,const char* name){
 static void loadControls() {
     emergencyKey=keyboardBinding(L"EmergencyAssist",VK_END);
     const UINT defaults[]{'T',VK_UP,VK_DOWN,VK_RIGHT,VK_LEFT,VK_UP,VK_BACK,0,0,VK_OEM_PERIOD,'E',
-        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9,tackleDefault,readyDefault,VK_NUMPAD7,radialDefault};
-    const UINT pads[Count]{0xc0,1,2,8,4,1,0x2000,0,0,0x0180,0,
-        0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB,0,0,0,0,
-        XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_LEFT_THUMB};
+        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9,tackleDefault,readyDefault,VK_NUMPAD7,radialDefault,VK_NUMPAD8};
+    // Stick clicks and bumpers are the game's (Focus, weapon wheel, cover, shooting from a car), and it can only be kept
+    // from the D-pad, A and B. A tap of D-pad Down does no more than show its HUD.
+    const UINT pads[Count]{XINPUT_GAMEPAD_DPAD_DOWN,1,2,8,4,1,0x2000,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,XINPUT_GAMEPAD_DPAD_DOWN,XINPUT_GAMEPAD_DPAD_RIGHT};
     static_assert(std::size(defaults)==Count);
     for (size_t i=0;i<Count;++i) {
         keys[i]=keyboardBinding(controlNames[i],defaults[i]);
         chords[i]=binding(L"Controller",controlNames[i],pads[i],65535);
     }
     // Saved radio pad shortcuts load first so the new Action wheel chord gives way to them.
-    const UINT radialPad=std::exchange(chords[Radial],0u);
+    const UINT radialPad=std::exchange(chords[Radial],0u),partnerButton=std::exchange(chords[QuickPartner],0u);
     loadRowBindings();
-    chords[Radial]=radialPad;
-    refreshControlLabels();
+    chords[Radial]=radialPad;chords[QuickPartner]=partnerButton;
     selectAlt=keyboardBinding(L"SelectAlt",VK_RETURN);
     selectMouse=keyboardBinding(L"SelectMouse",VK_LBUTTON);
     resolveTackleConflict();
@@ -2111,6 +2129,8 @@ static void loadControls() {
     resolveKeyConflict(QuickLock,"Radar lock");
     resolveKeyConflict(Radial,"Action wheel");
     resolvePadConflict(Radial,"Action wheel");
+    resolveKeyConflict(QuickPartner,"Partner");
+    resolvePadConflict(QuickPartner,"Partner");
 }
 static void loadCallouts() {
     bool offered=false;

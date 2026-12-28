@@ -47,7 +47,7 @@ bool heldPrisonerSeat(Vehicle car,int seat) {
 bool underOrder(Ped p) {return p==suspect || frozenSubject(p) || waitingFor(p);}
 bool canSetAside(){
     return (stage==Custody::Cuffed || stage==Custody::Seated) && pickupSubject!=suspect &&
-        transportEscort().person!=suspect && !custodyCarry.owns(suspect) && !seatRetryDeadline;
+        !crewEscorts(suspect) && !custodyCarry.owns(suspect) && !seatRetryDeadline;
 }
 bool canSelectStop() {return stage==Custody::None || (stage==Custody::Stopped && freezeOwnsTasks) || canSetAside();}
 // An interrupted tackle leaves an unrestrained retry target, not an active handoff.

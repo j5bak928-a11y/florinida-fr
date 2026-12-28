@@ -24,9 +24,10 @@ static void exerciseRadioRequests() {
     // The player's own partner: after every older row, so saved shortcuts keep their numbers.
     {
         const std::pair<const wchar_t*,A> partner[]{{L"Ride with partner",A::PartnerJoin},{L"Partner: follow me",A::PartnerFollow},
-            {L"Partner: wait here",A::PartnerWait},{L"Partner: watch prisoner",A::PartnerWatch},{L"Send partner home",A::PartnerLeave}};
+            {L"Partner: wait here",A::PartnerWait},{L"Partner: watch prisoner",A::PartnerWatch},{L"Send partner home",A::PartnerLeave},
+            {L"Partner: next step",A::PartnerNext},{L"Partner: get in the car",A::PartnerCar},{L"Partner: prisoner to the car",A::PartnerSeat}};
         const auto& rows=choices(state);
-        require(rows.size()==18 && std::wstring_view(rows[12].label)==L"Roadblock with spikes");
+        require(rows.size()==21 && std::wstring_view(rows[12].label)==L"Roadblock with spikes");
         for(size_t i=0;i<std::size(partner);++i){
             require(std::wstring_view(rows[13+i].label)==partner[i].first);
             patrol::capturedAction.reset();pick(partner[i].first);

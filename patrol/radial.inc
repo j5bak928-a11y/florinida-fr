@@ -107,6 +107,8 @@ WheelContext wheelContextLocked(){
         add(Action::RequestAir,true);
         add(Action::ToggleRadar,idle && radarDriver.valid());
         add(Action::LockRadar,idle && currentLidar.has_value());
+        if(arrowGas.eligible.valid())add(Action::GasService,idle); // both only while there is something to do
+        else if(confirmedTowMark.valid()){c.tow=confirmedTowMark;add(Action::Tow,true);}
     }else if(w.onFoot){
         c.mode=WheelMode::OnFoot;
         if(idShift==shift)c.person={aimOptions,highlighted,highlightedCar};
@@ -121,6 +123,7 @@ WheelContext wheelContextLocked(){
         add(Action::Seat,(m&flagsFor(Action::Seat))!=0);
         add(Action::RequestGround,true);
         add(Action::RequestEMS,ems);
+        if(confirmedTowMark.valid()){c.tow=confirmedTowMark;add(Action::Tow,true);}
         addTalk();
     }
     if(c.mode!=WheelMode::None && w.onFoot && w.job!=Action::Release){c.job=w.job;c.mdc=false;add(w.job,idle);} // beside a motorcycle too: the step at hand first
@@ -175,6 +178,9 @@ std::optional<Request> wheelRequestLocked(Action action,const WheelContext& show
             break;
         case Action::ToggleRadar:
             r.doorCar=radarDriver;
+            break;
+        case Action::GasService:
+            r.doorCar=arrowGas.eligible;
             break;
         case Action::Tow:
             if(shown.tow!=live.tow)return std::nullopt;

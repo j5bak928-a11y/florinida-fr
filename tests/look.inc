@@ -51,7 +51,7 @@ static void exerciseLook(){
     // A renderer without the export: words and rectangles, nothing lost.
     padInUse=true;shapeDraw=nullptr;menu=Page::Radio;selected=3;
     paintCards("plain");
-    require(shapesOf(FlorinidaShapePad)==0 && cardTexts(cardCommands,L"Enter")==1 && cardTexts(cardCommands,L"4")==1 && cardRects(cardCommands,look::chosen)==1);
+    require(shapesOf(FlorinidaShapePad)==0 && cardTexts(cardCommands,L"Enter")==0 && cardTexts(cardCommands,L"A")==1 && cardTexts(cardCommands,L"4")==0 && cardRects(cardCommands,look::chosen)==1);
     shapeDraw=captureShape;
 
     // The highlight slides from row to row and rests on the new one.
@@ -76,17 +76,32 @@ static void exerciseLook(){
     }
     closeRadio();releaseHold();
 
-    // Cards show the button that works for the input in use; an unbound pad falls back to the key.
+    // Cards show the button that works for the input in use; an action without a pad button is on the wheel.
     keys[FieldAction]=VK_NUMPAD0;chords[FieldAction]=XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_A;
     displayedField={patrol::Action::TrafficStop,{14,1},{31,1},L"Pull over vehicle ahead",1};
     padInUse=true;paintCards("card-pad");
     require(shapes(FlorinidaShapePad,XINPUT_GAMEPAD_LEFT_SHOULDER)==1 && shapes(FlorinidaShapePad,XINPUT_GAMEPAD_A)==1 && cardTexts(cardCommands,L"Num 0")==0);
     padInUse=false;paintCards("card-keyboard");
     require(shapesOf(FlorinidaShapePad)==0 && cardTexts(cardCommands,L"Num 0")==1);
-    chords[FieldAction]=0;padInUse=true;paintCards("card-unbound");
+    chords[FieldAction]=0;chords[Radial]=XINPUT_GAMEPAD_DPAD_DOWN;padInUse=true;paintCards("card-on-wheel");
+    require(shapes(FlorinidaShapePad,XINPUT_GAMEPAD_DPAD_DOWN)==1 && cardTexts(cardCommands,L"Num 0")==0);
+    chords[Radial]=0;paintCards("card-unbound"); // no button for either: the key still works
     require(shapesOf(FlorinidaShapePad)==0 && cardTexts(cardCommands,L"Num 0")==1);
+    // A held prompt fills a ring, over everything else on screen, and disappears with the press.
+    {
+        const auto dots=[](uint32_t c){return cardRects(cardCommands,c);};
+        displayedField={};paintCards("no-hold");require(dots(look::ringLit)==0 && dots(look::ringTrack)==0);
+        patrol::mockHold={patrol::Action::Search,.5f,true};paintCards("hold-half");
+        require(dots(look::ringLit)==look::ringDots/2 && dots(look::ringTrack)==look::ringDots-look::ringDots/2 && cardTexts(cardCommands,L"SEARCH")==1);
+        for(const auto& c:cardCommands)if(c.rgba==look::ringLit)require(c.x>.4f && c.x<.6f && c.y>.6f && c.y<.85f);
+        patrol::mockHold={patrol::Action::KeepControl,0.f,true};paintCards("hold-offered");
+        require(dots(look::ringLit)==0 && dots(look::ringTrack)==look::ringDots && cardTexts(cardCommands,L"KEEP CONTROL")==1);
+        displayedField={patrol::Action::TrafficStop,{14,1},{31,1},L"Pull over vehicle ahead",1};
+        patrol::mockHold={patrol::Action::Release,1.f,true};paintCards("hold-over-card");require(dots(look::ringLit)==look::ringDots);
+        patrol::mockHold={};
+    }
     displayedField={};targetMask=patrol::BookPrompt;keys[Freeze]=0;padInUse=false;paintCards("card-dpad");
-    require(shapes(FlorinidaShapePad,XINPUT_GAMEPAD_DPAD_LEFT)==1); // its only button
+    require(shapesOf(FlorinidaShapePad)==0); // bare D-pad Left is the game's radio
     targetMask=0;
 
     // Whatever was used last decides. A resting stick is not use, and neither is a pad that left.

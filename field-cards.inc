@@ -71,9 +71,11 @@ struct Painter {
 };
 }
 // "KLPD  /  TRAFFIC  /  17B3": the unit code only when a callsign is actually assigned.
-static std::wstring cardHeader(const std::wstring& section){
+// An action the wheel has says so in that place instead: both do not fit.
+static std::wstring cardHeader(const std::wstring& section,bool wheel=false){
     std::wstring header=agency::current().code+std::wstring(L"  /  ")+section;
-    if(unit && state!=State::Off)header+=L"  /  "+std::wstring(unit->label);
+    if(wheel)header+=L"  /  HOLD FOR WHEEL";
+    else if(unit && state!=State::Off)header+=L"  /  "+std::wstring(unit->label);
     return header;
 }
 static std::pair<std::wstring,uint32_t> fieldSection(patrol::Action action){
@@ -99,17 +101,16 @@ static void paintActionCards(float sx,unsigned actionMask,const patrol::FieldHin
     for(bool primary:{true,false}){
         const auto button=contextButton(actionMask,primary);
         if(!button.label)continue;
-        auto bind=look::bound(primary?Freeze:Cuff);
-        bind.chord=primary?XINPUT_GAMEPAD_DPAD_LEFT:XINPUT_GAMEPAD_DPAD_RIGHT;
-        top=cards.action(x,top,accent,cardHeader(L"CUSTODY"),button.label,bind,look::actionIcon(button.action));
+        const auto bind=look::cardBind(primary?Freeze:Cuff);
+        top=cards.action(x,top,accent,cardHeader(L"CUSTODY",bind.wheel),button.label,bind,look::actionIcon(button.action));
     }
     if(field){
-        if(const auto binding=look::bound(FieldAction);!binding.empty()){
+        if(const auto binding=look::cardBind(FieldAction);!binding.empty()){
             const auto [section,colour]=fieldSection(field->action);
             accent=colour;
             // HUD wording only; the gameplay label stays "Dispatch tow for marked vehicle".
             const std::wstring towOrLabel=field->action==patrol::Action::Tow?L"Request tow truck":field->label;
-            top=cards.action(x,top,accent,cardHeader(section),towOrLabel,binding,look::actionIcon(field->action));
+            top=cards.action(x,top,accent,cardHeader(section,binding.wheel),towOrLabel,binding,look::actionIcon(field->action));
         }
     }
     if(reply)cards.notice(x,top,accent,{},*reply);

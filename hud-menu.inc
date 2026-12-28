@@ -31,7 +31,7 @@ static std::wstring menuRowLabel(const Choice& row,size_t i) {
     if(menu==Page::Radio && state==State::Scene && row.tool==Tool::None && i==0) return stop().radioAction;
     if(row.tool==shown && shown==Tool::Show) return L"Hide XYZ";
     if(row.tool==shown && shown==Tool::ShowH) return L"Hide XYZH";
-    if(row.tool==Tool::Character) return dialCharacters[dialIndex]==L'<'?L"Backspace":std::wstring(L"Enter   ")+dialCharacters[dialIndex];
+    if(row.tool==Tool::Character) return dialCharacters[dialIndex]==L'<'?L"Delete last":std::wstring(L"Add   ")+dialCharacters[dialIndex];
     return row.label;
 }
 // Conservative Segoe UI advances keep radio and terminal text inside each column.
@@ -226,6 +226,17 @@ static void paintConversation(float sx) {
 }
 #include "field-cards.inc"
 #include "tutorial.inc"
+// How far a held prompt is, below the middle of the screen. The game's own prompt names the button.
+static void paintHold(float sx,const patrol::HoldView& prompt){
+    using A=patrol::Action;
+    const wchar_t* what=prompt.action==A::KeepControl?L"KEEP CONTROL":prompt.action==A::Release?L"RELEASE":
+        prompt.action==A::Search || prompt.action==A::SearchVehicle?L"SEARCH":prompt.action==A::MarkTowVehicle?L"MARK FOR TOW":
+        prompt.action==A::EndTrafficStop?L"END STOP":L"KEEP HOLDING";
+    const look::Canvas at{.5f,0,sx,1.f/1080.f};
+    at.ring(0,800,34,prompt.part);
+    at.text(L"HOLD",0,792,15,look::ink,1,1);
+    at.text(what,0,848,15,look::ink,1,1);
+}
 static void paintMenu(HWND game) {
     if(!hud) return;
     RECT client{};
@@ -267,8 +278,8 @@ static void paintMenu(HWND game) {
         // A granted world interaction can still lose to the game's window
         // prompt. Keep the actual shortcut in the existing status strip.
         const bool towKey=!opened && displayedField.label && displayedField.action==patrol::Action::MarkTowVehicle &&
-            keys[MarkTowKey] && keys[MarkTowKey]!='F';
-        const auto towText=towKey?keyLabel(keys[MarkTowKey])+L"  Mark for tow":std::wstring{};
+            (padInUse?chords[MarkTowKey]!=0:keys[MarkTowKey] && keys[MarkTowKey]!='F');
+        const auto towText=towKey?pressFor(MarkTowKey)+L"  Mark for tow":std::wstring{};
         const float keyWidth=towKey?173.f:0.f;
         text(fitLabel(status,w-86-keyWidth,towKey?14.f:18.f),x+74,top+(towKey?8.f:5.f),towKey?14.f:18.f,paper,1);
         if(towKey)text(fitLabel(towText,keyWidth,14),x+w-10,top+8,14,accent,1,2);
@@ -377,7 +388,7 @@ static void paintMenu(HWND game) {
             at.round(body,lit,right-body,35,6,look::chosen);
             rect(body,lit+7,3,21,look::gold);
         }
-        const bool numbered=!padInUse || !shapeDraw;
+        const bool numbered=!padInUse;
         for(size_t i=first;i<last;++i,y+=38) {
             const bool active=i==selected;
             const bool drawn=at.icon(look::rowIcon(rows[i],i),body+(numbered?46.f:26.f),y+17.5f,22);
@@ -409,6 +420,7 @@ static void paintMenu(HWND game) {
             hud->text(L"EVIDENCE PHOTO",.5f,frameY+.02f,16.f/1080.f/.06f,frame,1,1);
         }
         if(terminal::paper && GetTickCount64()<terminal::paper->until)paintTicket(sx,*terminal::paper);
+        if(const auto prompt=patrol::holdView();prompt.on)paintHold(sx,prompt);
         // FR's own "H Talk" box sat apart from the native stack. FR never
         // draws Talk: the game draws its own Talk row (focus-actions.inc B45525E9 trial) and physical
         // H stays the shortcut (radio.cpp capture/talkPrompt).
@@ -436,8 +448,8 @@ static void paintMenu(HWND game) {
             cards.notice(cardLeft,0,fieldCards::accentDispatch,cardHeader(section),body,true);
         }
         else if(shown!=Tool::None) hint=liveXYZ; // Developer coordinates keep their plain readout.
-        else if(nearGas && pickupAvailable() && keys[FleetPickup])
-            cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(L"ARROW GAS"),L"Repair and refuel",look::bound(FleetPickup));
+        else if(const auto gas=look::cardBind(FleetPickup);nearGas && pickupAvailable() && !gas.empty())
+            cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(L"ARROW GAS",gas.wheel),L"Repair and refuel",gas);
         else if(patrol::ownPoints()){
             if(nearPickup && pickupAvailable() && deskReady()){
                 const auto [section,label]=*deskSite==patrol::Duty?std::pair{L"DUTY",L"Go on duty"}:
@@ -445,13 +457,13 @@ static void paintMenu(HWND game) {
                     *deskSite==patrol::Locker?std::pair{L"LOCKER",L"Uniforms"}:*deskSite==patrol::Workshop?std::pair{L"WORKSHOP",L"Vehicle upgrades"}:
                     std::pair{L"MOTOR POOL",L"Patrol vehicles"};
                 cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(section),
-                    keys[FleetPickup]?label:L"Set Motor pool pickup in Hotkeys",keys[FleetPickup]?look::bound(FleetPickup):look::Bind{});
+                    keys[FleetPickup]?label:L"Set Motor pool pickup in Hotkeys",look::placeBind(FleetPickup));
             }
         }
         else if(nearPickup && pickupAvailable()){
             if(state==State::Off)cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(L"MOTOR POOL"),L"Go on duty in the radio",{});
             else cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(L"MOTOR POOL"),
-                keys[FleetPickup]?L"Patrol vehicles":L"Station services",keys[FleetPickup]?look::bound(FleetPickup):look::Bind{});
+                keys[FleetPickup]?L"Patrol vehicles":L"Station services",look::placeBind(FleetPickup));
         }
         if(!hint.empty()) {rect(0,y-3,width,3,accentGold);note(hint,paper);}
     } else {
@@ -484,7 +496,7 @@ static void paintMenu(HWND game) {
             y+=34;
         }
         rect(0,y,width,29,look::bar);
-        text(logFailed?L"Florinida FR.log write failed":L"Up/Down  Browse     Right/Enter/LMB  Select     Left  Back",pad,y+6,13,paper,1);
+        text(logFailed?L"Florinida FR.log write failed":padInUse?L"D-pad  Browse     A  Select     B  Back":L"Up/Down  Browse     Right/Enter/LMB  Select     Left  Back",pad,y+6,13,paper,1);
     }
     if(opened && (editingRow || editingControl || (enteringNumber && rowNumber))) {
         constexpr float promptWidth=510;
