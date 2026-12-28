@@ -55,7 +55,7 @@ static_assert(std::size(reflectionLabels)==ffrlight::brightnessCount && std::siz
 
 enum class State { Off, Available, Busy, Offer, EnRoute, Scene, Reported };
 enum class Page { Radio, Tools, Coordinates, Dial, Patrol, Fleet, Armory, Locker, Workshop, Notebook, Board, MDT, Traffic, Requests, Dialogue, Transmissions, Custody, StationServices, Occupants, Lighting, Hotkeys, Dispatch, K9, Scene };
-enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, Department, Soon, BeginShift, SelectUnit, DispatchSetting, LightSetting, K9Command, AgencyGroup, BodyCam, RadarLimit };
+enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, Department, Soon, BeginShift, SelectUnit, DispatchSetting, LightSetting, K9Command, AgencyGroup, BodyCam, RadarLimit, Tutorial };
 // Until the unit is assigned, patrol and automatic calls remain off.
 enum class SignIn { Groups, Departments, Station, Callsigns };
 static SignIn signIn=SignIn::Groups;
@@ -176,6 +176,7 @@ static const std::vector<Choice>& k9Choices() {
         row(L"Dismiss K9",A::K9Dismiss)};
     return rows;
 }
+namespace tutorial { static const wchar_t* rowLabel(); static void toggle(); }
 static const std::vector<Choice>& choices(State state,IncidentReader readIncident=patrol::incidentStatus) {
     if(menu==Page::Hotkeys) return hotkeyRows();
     if(menu==Page::Dispatch) return dispatchSettingsRows();
@@ -301,8 +302,9 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
         }
         return rows;
     }();
-    static const std::vector<Choice> off{{L"Go on duty",{},"",Tool::BeginShift},station,notes,hotkeys};
-    static const std::vector<Choice> deskOff{station,notes,hotkeys}; // on duty at the station's own point
+    static const Choice lesson{L"",{},"",Tool::Tutorial}; // named where the page is returned
+    static std::vector<Choice> off{{L"Go on duty",{},"",Tool::BeginShift},station,notes,hotkeys,lesson};
+    static std::vector<Choice> deskOff{station,notes,hotkeys,lesson}; // on duty at the station's own point
     static const auto signs=[]{
         std::vector<Choice> rows;
         for(const auto& sign:patrolAudio::callsigns)
@@ -363,6 +365,7 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
             return clearFailed?retry:reported;
         }
         default:
+            off.back().label=deskOff.back().label=tutorial::rowLabel();
             return signIn==SignIn::Groups?groups:signIn==SignIn::Departments?departments[size_t(agencyGroup)]:
                    signIn==SignIn::Callsigns?signs:agency::current().desk?deskOff:off;
     }
@@ -853,6 +856,7 @@ static LRESULT CALLBACK keyInput(int code,WPARAM msg,LPARAM data) {
     if (code==HC_ACTION) {
         auto k=reinterpret_cast<const KBDLLHOOKSTRUCT*>(data);
         bool down=msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN;
+        if(down && !(k->flags&LLKHF_INJECTED)) padInUse=false;
         if (offerReply(k->vkCode,down) || editKey(k->vkCode,down) || capture(physicalKey(k->vkCode,k->scanCode,k->flags,down),down)) return 1;
     }
     return CallNextHookEx(nullptr,code,msg,data);
@@ -1292,6 +1296,7 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
         case Tool::DispatchSetting: changeDispatchSetting(item.arg); return;
         case Tool::LightSetting: changeLightSetting(item.arg); return;
         case Tool::BodyCam: toggleBodyCam(); return;
+        case Tool::Tutorial: tutorial::toggle(); return;
         case Tool::RadarLimit:
             radarLimitStep=(radarLimitStep+1)%std::size(radarLimits);
             patrol::setRadarLimit(radarLimits[radarLimitStep]);
@@ -1558,7 +1563,8 @@ static void showServiceReply(const std::wstring& reply) {
 }
 static void drawHud(HWND game) {
     static ULONGLONG nextStatusPaint=0;
-    const bool interactive=opened || actionWheel::active() || targetMask || displayedField.label || shown!=Tool::None || pickupAvailable() || GetTickCount64()<noticeUntil ||
+    look::motion();
+    const bool interactive=opened || tutorial::visible() || actionWheel::active() || targetMask || displayedField.label || shown!=Tool::None || pickupAvailable() || GetTickCount64()<noticeUntil ||
         GetTickCount64()<offerSideUntil || patrol::breathTester().since;
     if (interactive) {
         nextStatusPaint=0;
@@ -1588,6 +1594,10 @@ static void tick() {
         markBodyCam(*event==patrol::UnitEvent::Pursuit?L"PURSUIT":*event==patrol::UnitEvent::TrafficStop?L"TRAFFIC STOP":L"ARREST");
         transmitUnit(*event==patrol::UnitEvent::Pursuit?patrolAudio::pursuit:
                      *event==patrol::UnitEvent::TrafficStop?patrolAudio::onTrafficStop:patrolAudio::custody);
+    }
+    if(patrol::takeLaneCover() && autoBackup && state!=State::Off){
+        patrol::send(patrol::Action::RequestGround);
+        record("Dispatch / stop in a live lane / patrol backup requested");
     }
     while(auto service=patrol::takeServiceDispatch())announceService(*service);
     while(auto intel=patrol::takeIntel()){
@@ -1783,6 +1793,7 @@ static void tick() {
     // the published buttons, so a reconnect is never seen later than the buttons it brings back.
     const ULONGLONG inputNow=GetTickCount64();
     const auto padNow=padSample(inputNow);
+    notePad(padNow);
     static bool padWasConnected=false;
     if(!pad) padDrain=false;
     // Buttons already down when the pad returns are not a fresh press, as for the wheel.
@@ -1987,6 +1998,7 @@ static void tick() {
         (!page || InterlockedCompareExchange(&page->open,0,0)==0),keys[MarkTowKey]=='F',
         !rowBindings['H'] && std::find(std::begin(keys),std::end(keys),UINT('H'))==std::end(keys),
         !opened && !ownsHold && !phoneRequested && state==State::Off && (!page || InterlockedCompareExchange(&page->open,0,0)==0));
+    tutorial::update(GetTickCount64(),tutorial::sees());
     drawHud(game);
     held=pressed;
     wasFocused=true;
@@ -2040,6 +2052,7 @@ static DWORD WINAPI run(void* module) {
     welfareHoldSeconds=binding(L"Dispatch",L"WelfareHoldSeconds",60,600);
     autoBackup=binding(L"Dispatch",L"AutoBackup",0,1)!=0;
     bodyCam.on=binding(L"BodyCam",L"On",0,1)!=0;
+    tutorial::running=binding(L"Tutorial",L"Done",0,1)==0;
     radarLimitStep=binding(L"Radar",L"AutoLock",0,UINT(std::size(radarLimits)-1));
     patrol::setRadarLimit(radarLimits[radarLimitStep]);
     // New keys only; the legacy brightness value is never read. Missing means Off.
@@ -2110,6 +2123,8 @@ static DWORD WINAPI run(void* module) {
     auto dashExport=GetProcAddress(renderer,"FlorinidaDashUnits"),markExport=GetProcAddress(renderer,"FlorinidaCameraMark");
     memcpy(&dashUnits,&dashExport,sizeof(dashUnits));
     memcpy(&cameraMark,&markExport,sizeof(cameraMark));
+    auto shapeExport=GetProcAddress(renderer,"FlorinidaShape");
+    memcpy(&shapeDraw,&shapeExport,sizeof(shapeDraw));
     // Optional 0.8.0 export: an older renderer has none, and the wheel then never takes its key or chord.
     auto radialExport=GetProcAddress(renderer,"FlorinidaRadial");
     memcpy(&actionWheel::draw,&radialExport,sizeof(actionWheel::draw));

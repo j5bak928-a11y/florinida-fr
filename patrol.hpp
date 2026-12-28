@@ -38,7 +38,9 @@ enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear,
     // Walk-up prompt at a station point; FieldHint::key is the Site. The radio opens its page. Appended likewise.
     StationPoint,
     // Orders for a backup officer already on scene. PartnerTransport is sent through submitBooking(). Appended likewise.
-    PartnerCuff, PartnerSearch, PartnerTransport };
+    PartnerCuff, PartnerSearch, PartnerTransport,
+    // A seated prisoner out of the car again, still cuffed. Appended likewise.
+    Unseat };
 // 0.7.0 Test #5: VIbrant FR presets, key n = presets36[n-1] in vibrant/preset_pack.hpp.
 inline constexpr const wchar_t* lightPresets[]{L"W Split",L"Crossfire",L"W Double",L"W SigAlert",L"W Comet",L"W Action",
     L"FS Double 80",L"FS Double120",L"FS Triple90",L"FS Quad75",L"FS Legend",L"Amber Sweep",L"DVI Sync",L"DVI Ultra 12",L"DVI Ultra"};
@@ -123,6 +125,7 @@ std::optional<UnitEvent> takeUnitEvent();
 std::optional<Action> takeServiceDispatch();
 bool trafficPursuit();
 bool trafficStopActive();
+bool takeLaneCover(); // a stopped car stands in a live lane and no patrol unit is assigned: once per stop
 std::optional<std::string> takePursuitSample();
 std::optional<std::string> takeFleetSample();
   std::optional<std::wstring> takeTrafficOutcome();

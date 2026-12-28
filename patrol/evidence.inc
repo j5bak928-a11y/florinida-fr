@@ -261,6 +261,10 @@ struct EvidenceDesk {
         return !exists(driver) || IS_ENTITY_DEAD(driver) || !closeTo(driver,car,15.f) || stolen(car) || IS_PED_CUFFED(driver) ||
             std::any_of(open.begin(),open.end(),[&](const Item& i){return i.person==driver && i.lawful;});
     }
+    // The driver said no and nothing else allows it: the next search is against their will.
+    bool refusedSearch(Vehicle car,Ped driver) const {
+        return !cause(car,driver) && std::any_of(consents.begin(),consents.end(),[&](const Consent& c){return c.car==car && !c.agreed;});
+    }
     std::wstring searchCar(Ped me,Vehicle car){
         const unsigned place=atRear(me,car)?evidence::Trunk:evidence::Cabin;
         const auto driver=car==trafficStop.vehicle?trafficStop.driver:car==stopCar?stopDriver:Ped{};
@@ -412,6 +416,7 @@ struct EvidenceDesk {
         shutTrunk();phone.clear();bag.clear();hands.clear();carried=0;
         open.clear();searched.clear();consents.clear();jumpy={};breaths.clear();evidencePoints.clear();
         stopCar={};stopDriver={};
+        stopSeen={};
         bags=0;photoUntil=0;sceneCall=sceneArmed=sceneTaken=0;witnessGiven=false;
     }
     void tick(Ped me,bool duty,unsigned shiftNow,const PriorityScene& priority,unsigned call,ULONGLONG now){
@@ -484,6 +489,7 @@ struct BreathTester {
         if(now-breathView.since<breathBlowMs)return;
         since=0;until=now+breathReadMs;
         breathView.done=now;breathView.bac=bac;
+        stopSeen.blown=who;stopSeen.bac=bac;
         breathTestLocked(who,bac); // the notice, and the evidence if it is over the limit
     }
 } breathTests;

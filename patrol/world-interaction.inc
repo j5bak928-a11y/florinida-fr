@@ -54,6 +54,17 @@ struct WorldInteraction {
         case Action::PartnerTransport:return "Officer: take to jail";
         case Action::Seat:return h.key==0?"Seat in front passenger seat":h.key==1?"Seat in rear left":"Seat in rear right";
         case Action::Book:return "Book at jail intake";
+        case Action::Freeze:return "Freeze";
+        case Action::Unseat:return "Take prisoner out";
+        case Action::BreathTest:return "Breath test";
+        case Action::ServeTicket:return "Hand over the ticket";
+        case Action::DriverOut:return "Ask driver out";
+        case Action::EndTrafficStop:return "End the stop";
+        case Action::SearchVehicle:return h.key==2?"Search without consent":h.key==1?"Search the trunk":"Search the car";
+        case Action::K9Stay:return "K9: stay";
+        case Action::K9Recall:return "K9: follow";
+        case Action::K9Enter:return "Load K9";
+        case Action::K9Exit:return "Let K9 out";
         case Action::Photograph:return "Photograph evidence";
         case Action::CollectEvidence:return "Collect evidence";
         case Action::TakeBags:return h.key?"Store evidence":"Take evidence bags";

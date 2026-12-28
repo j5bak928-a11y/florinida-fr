@@ -39,6 +39,8 @@ Run Setup once per installation. Each folder keeps its own records and controls.
 
 ## Your first shift
 
+The first time you play, a card at the top left names one thing to try and shows the button for it: open the radio, go on duty, use the action wheel, pull over a car, walk to the window and end the stop. Each card ends when you have done it. It hides during calls. To stop it or play it again, use the last row of the duty page or of **Dispatch settings**.
+
 ### 1. Get ready at the station
 
 Press **T** to open the radio. Use **Up/Down** to highlight a row, **Enter** to choose and **Left** to go back. On a controller, click **both sticks** together, navigate with the D-pad, choose with **A** and go back with **B**.
@@ -95,7 +97,7 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | E at the motor pool | Choose a patrol vehicle |
 | E at Arrow Gas | Stop in the service area as the driver to repair and refuel |
 | Hold End for 1.2 seconds | Request emergency assistance |
-| The game's own prompt / F on foot | The next step beside you, without aiming: cuff someone you froze, escort, seat at a free car door, book at jail, photograph and collect evidence, take or store evidence at your trunk, and use station points. It also offers a first search of your prisoner, EMS for an injured person beside you and a passenger's ID. Beside a backup officer on foot it gives their next order: cuff, search or take to jail. Strangers still need aim. |
+| The game's own prompt / F on foot | The next step beside you, without aiming: cuff someone you froze, escort, seat at a free car door, book at jail, photograph and collect evidence, take or store evidence at your trunk, and use station points. It also offers a first search of your prisoner, EMS for an injured person beside you and a passenger's ID. Beside a backup officer on foot it gives their next order: cuff, search or take to jail. Strangers still need aim, and **Freeze** then shows beside them. At a traffic stop it takes you through the stop: ID, breath test and the end of the stop at the driver's window, ordering the driver out behind their door, and searching the cabin at a door or the trunk at the back. It takes a prisoner out of a car you brought them in. Beside your K9 it gives stay, follow, load and unload. |
 | RMB or LT/L2 | Focus a person for context actions |
 | Space / F / R at the focus prompts | Freeze or Cuff / Request ID / Talk. The game draws these prompts, so follow the key shown. |
 | H | Also starts Talk with a person who can answer, unless you have bound H to something else |
@@ -111,6 +113,8 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | T → Police services (or Traffic stop) → K9 Patrol | Command your K9 on duty. Bind any K9 row with F3 or controller Y to use it with the radio closed. In the action wheel, tap K or controller A for the K9 page, and again for the Scene page: cones, barriers, vehicle search, breath test and evidence. |
 
 F7 and F8 are available for other mods. When patrolling as Jason, Florinida FR restores changes to his starting honor score and condition during the shift. You may still see a notification.
+
+The radio, the MDT, the cards and the wheel share one look. They show controller buttons while you use a controller and keys while you use a keyboard, always with your own bindings.
 
 ## K9 Patrol
 
@@ -139,7 +143,7 @@ Calls appear 200 m to 1.25 km from you, anywhere on the map. In Key Lento, Stole
 
 Use **Driver and vehicle** to order occupants out, search them or inspect the cabin and trunk. Vehicle contents are simulated. Use **Talk to person**, the wheel or the Talk prompt for interviews. Choices appear in a list beside the person and replies appear as subtitles. The conversation changes with the person's role. **End traffic stop** releases a compliant driver.
 
-With emergency lights on, starting a stop gives two short siren bursts and turns off a constant siren. Where a driver finds nowhere to pull over for about 30 seconds, such as beside a long steep bank, they stop in the lane with hazards on, away from junctions and bends. Watch for traffic there. If the parked car is in a bad place, choose **Find a new spot** on the Traffic stop page, or on the wheel from the driver's seat. To choose the place yourself, set a waypoint ahead of the driver and select **Use GPS pin for stop**. Both rows appear only while the stop can be moved.
+With emergency lights on, starting a stop gives two short siren bursts and turns off a constant siren. Where a driver finds nowhere to pull over for about 30 seconds, such as beside a long steep bank, they stop in the lane with hazards on, away from junctions and bends. Drivers coming up behind slow down while you stand there. With **Backup on serious calls** switched on in Dispatch settings, one patrol unit also comes and parks behind the cars. Units you request yourself park there too. Still watch for traffic. If the parked car is in a bad place, choose **Find a new spot** on the Traffic stop page, or on the wheel from the driver's seat. To choose the place yourself, set a waypoint ahead of the driver and select **Use GPS pin for stop**. Both rows appear only while the stop can be moved.
 
 Each new stop has a 30% flight chance. Retrying the same driver and vehicle within a minute preserves the previous decision. **ALPR and lidar** show patrol speed and front and rear readings. Scanning starts off. Plate checks can be sent over the radio or opened in the MDT. Set **Radar auto lock** on the Traffic stop page to a limit, and the first car above it is locked with its plate.
 

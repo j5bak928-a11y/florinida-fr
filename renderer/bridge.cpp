@@ -81,6 +81,15 @@ extern "C" __declspec(dllexport) int FlorinidaDashUnits(const FlorinidaDashPaylo
     draw::List().AddUnits(std::move(u));
     return 1;
 }
+extern "C" __declspec(dllexport) int FlorinidaShape(uint32_t kind,uint32_t value,float x,float y,float w,float h,uint32_t rgba){
+    const bool one=value && !(value&(value-1));
+    const bool known=kind==FlorinidaShapeRound || (kind==FlorinidaShapeIcon && ((value && value<FlorinidaIconCount) || (value>=FlorinidaMenuRadio && value<FlorinidaMenuIconEnd))) ||
+        (kind==FlorinidaShapePad && ((value && !(value&~0xFu)) || (one && (value&0xF3F0u))));
+    if(!known || !(w>0) || !(h>0))return 0;
+    draw::List().AddShape(uint64_t(kind)<<32|value,x,y,w,h,rgba);
+    return 1;
+}
+static_assert(std::is_same<decltype(&FlorinidaShape),FlorinidaShapeFn>::value,"GetProcAddress type");
 static_assert(std::is_same<decltype(&FlorinidaDashUnits),FlorinidaDashFn>::value,"GetProcAddress type");
 // The yellow mark beside the body camera's text.
 extern "C" __declspec(dllexport) void FlorinidaCameraMark(float x,float y,float w,float h){

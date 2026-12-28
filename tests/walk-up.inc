@@ -75,6 +75,7 @@
     wuHand(wuBook,GetTickCount64());expect(takeWalkUp().ped==civilian && takeWalkUp().action==Action::Release);
     wuHand(wuBook,GetTickCount64()-1500);expect(takeWalkUp().action==Action::Release);
     auto wuOld=wuBook;wuOld.generation=wuShift+1;wuHand(wuOld,GetTickCount64());expect(takeWalkUp().action==Action::Release);
+#include "walk-up-more.inc"
     suspect=civilian;officer=player;stage=Custody::Cuffed;cuffs=true;freezeOwnsTasks=false;aimed={};officerPosition={};followerPosition={1.5f,0,0,0};
     playerEscort={};cuffedHold={};evidenceDesk.open=wuEvidenceOpen;evidenceDesk.searched=wuSearched;
     puts("Walk-up prompts: Cuff, Escort, Seat and Book without aim, one at a time; aim, reach, order and shift respected.");

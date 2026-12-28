@@ -28,7 +28,7 @@ static void checkHostMenu(bool vodka) {
         require(signIn==SignIn::Departments && std::wstring_view(title())==L"SELECT DEPARTMENT" && choices(state).size()==12);
         // Hamlet: duty, armory, locker and motor pool are places, not radio rows.
         tap(VK_DOWN);tap(VK_RETURN);
-        require(agency::selected==agency::hamlet && signIn==SignIn::Station && choices(state).size()==3 && choices(state)[0].tool==Tool::Station);
+        require(agency::selected==agency::hamlet && signIn==SignIn::Station && choices(state).size()==4 && choices(state)[0].tool==Tool::Station);
         require(std::wstring(cardHeader(L"DISPATCH")).rfind(L"HPD  /  ",0)==0);
         menu=Page::Patrol;
         for(const auto& row:choices(state))require(!(row.tool==Tool::Navigate && row.arg==int(Page::StationServices)));

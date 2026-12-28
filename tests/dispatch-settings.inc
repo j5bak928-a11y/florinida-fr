@@ -23,7 +23,7 @@ static void exerciseDispatchSettings(){
     tap(VK_LEFT);require(menu==Page::Patrol);
     selected=last-1;activate();
     require(menu==Page::Dispatch && std::wstring_view(title())==L"DISPATCH SETTINGS");
-    require(choices(state).size()==size_t(FirstCalloutRow)+std::size(calloutKeys));
+    require(choices(state).size()==size_t(FirstCalloutRow)+std::size(calloutKeys)+1); // the tutorial's row comes last
     // Offer frequency cycles through manual only and saves in the existing key.
     for(const auto& entry:calloutKeys)dispatch().setEnabled(entry.first,true);
     offerSeconds=90;

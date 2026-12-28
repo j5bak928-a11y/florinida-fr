@@ -174,14 +174,16 @@ struct TicketDesk {
         asked=0;
         const bool refuses=!order.warning && draw()<(refusals?50u:10u);
         fleetSample(refuses?"Ticket / refused":"Ticket / signed");
+        stopSeen.ticketed=order.driver;stopSeen.refused=false;
         if(!refuses){publish(TicketEvent::Step::Signed);reportUnit(L"The driver signed.");close();return;}
         if(order.court && !refusals++){
+            stopSeen.ticketed={};
             reportUnit(L"The driver refuses to sign, and this violation requires it. Serve it once more as a final warning.");
             return;
         }
         publish(TicketEvent::Step::Refused);
         if(order.court){
-            witnessed(order.driver,resisting);
+            witnessed(order.driver,resisting);stopSeen.refused=true;
             reportUnit(L"Refused again. You can arrest the driver for resisting.");
         }else reportUnit(L"The driver refused to sign. It is noted on the ticket, and they may go.");
         close();

@@ -20,6 +20,15 @@ static constexpr UINT padValid=0xF3FF,padBind=XINPUT_GAMEPAD_Y,padClearMs=1000,p
 struct PadCapture { bool armed; UINT chord; ULONGLONG since; };
 static PadCapture padCapture{};
 static UINT lastPadButtons=0;
+// The screen names the buttons of whatever was used last. A resting stick is not use.
+static bool padInUse=false;
+static void notePad(const menuInput::PadSample& now){
+    const auto& p=now.pad;
+    const auto pushed=[](SHORT v){return std::abs(int(v))>16000;};
+    if(!now.connected) padInUse=false;
+    else if((p.wButtons&padValid) || p.bLeftTrigger>60 || p.bRightTrigger>60 || pushed(p.sThumbLX) || pushed(p.sThumbLY) ||
+        pushed(p.sThumbRX) || pushed(p.sThumbRY)) padInUse=true;
+}
 // Y held on a row: when it went down (0: not holding), and where. A stray tap must never start a binding.
 static ULONGLONG bindHold=0;
 static Page bindPage=Page::Radio;
@@ -54,11 +63,6 @@ static std::wstring padLabel(UINT chord){
     std::wstring out;
     for(const auto& [mask,name]:names) if(chord&mask) out+=(out.empty()?L"":L" + ")+std::wstring(name);
     return out;
-}
-static std::wstring fieldHotkeyLabel(){
-    if(keys[FieldAction])return keyLabel(keys[FieldAction]);
-    if(chords[FieldAction])return padLabel(chords[FieldAction]);
-    return {};
 }
 static void refreshControlLabels() {
     freezeKey=keys[Freeze]?keyLabel(keys[Freeze])+L" / ":L"";

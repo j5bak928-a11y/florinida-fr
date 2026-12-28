@@ -35,6 +35,7 @@ extern "C" void FlorinidaBar(float x1,float y1,float x2,float y2,float radius,un
 extern "C" int FlorinidaRadial(const FlorinidaRadialPayload* p);
 extern "C" int FlorinidaDashUnits(const FlorinidaDashPayload* p);
 extern "C" void FlorinidaCameraMark(float x,float y,float w,float h);
+extern "C" int FlorinidaShape(uint32_t kind,uint32_t value,float x,float y,float w,float h,uint32_t rgba);
 static_assert(std::is_same<decltype(&FlorinidaRadial),FlorinidaRadialFn>::value,"GetProcAddress type");
 
 namespace {
@@ -257,6 +258,7 @@ bool SaveBmp(const char* path);
 const char* g_bmpFoot=nullptr;
 const char* g_bmpK9=nullptr;
 const char* g_bmpRest=nullptr;
+std::vector<const char*> g_replay;
 
 // The approved traffic example (clockwise from 12) and an on-foot set with two muted slots.
 FlorinidaRadialPayload RadialExample() {
@@ -782,6 +784,57 @@ int ExtraMode(const std::string& mode) {
         g_ticking = true;
         return -1;
     }
+    if (mode == "replay") {  // review only: hud-test replay <look-preview.tsv> <picture.bmp> <scene> [scene...] in one frame
+        g_ticking = false;
+        CHECK(SUCCEEDED(g.swapChain->ResizeBuffers(0,1920,1080,DXGI_FORMAT_UNKNOWN,0)));
+        FILE* f = nullptr;
+        if (fopen_s(&f, g_replay[0], "rb") || !f) return 1;
+        g_list->AddRect(0, 0, 1, 1, 0x3b4a55ff);
+        char line[2048];
+        while (fgets(line, sizeof(line), f)) {
+            std::vector<std::string> v(1);
+            for (const char* c = line; *c && *c != '\r' && *c != '\n'; ++c) { if (*c == '\t') v.emplace_back(); else v.back() += *c; }
+            if (v.size() != 14 || std::find(g_replay.begin() + 2, g_replay.end(), v[0]) == g_replay.end()) continue;
+            const auto n = [&](int i) { return float(std::atof(v[size_t(i)].c_str())); };
+            const auto rgba = uint32_t(std::strtoul(v[10].c_str(), nullptr, 16));
+            const int align = std::atoi(v[11].c_str()), font = std::atoi(v[12].c_str());
+            if (v[4] == "rect") g_list->AddRect(n(5), n(6), n(7), n(8), rgba);
+            else if (v[4] == "text") g_list->AddText(v[13], n(5), n(6), n(9), rgba, align, font);
+            else if (v[4] == "handset") g_list->AddArt(shvi::draw::Item::Kind::Handset, n(5), n(6), n(7), n(8));
+            else if (v[4] == "badge") g_list->AddArt(shvi::draw::Item::Kind::Badge, n(5), n(6), n(7), n(8));
+            else if (v[4] == "shape") g_list->AddShape(uint64_t(align) << 32 | uint32_t(font), n(5), n(6), n(7), n(8), rgba);
+        }
+        fclose(f);
+        g_list->Publish();
+        if (int rc = Frames(4)) return rc;
+        CHECK(SaveBmp(g_replay[1]));
+        g_ticking = true;
+        return -1;
+    }
+    if (mode == "shapes") {  // rounded panels, row icons and pad buttons
+        g_ticking = false;
+        CHECK(FlorinidaShape(FlorinidaShapeRound, 400, .1f, .1f, .3f, .3f, 0x0A1428FF) == 1);
+        const uint32_t pads[] = {0x1000, 0x2000, 0x4000, 0x8000, 0x0100, 0x0200, 0x0040, 0x0080, 0x0010, 0x0020, 0x0001, 0x0002, 0x0004, 0x0008, 0x000F};
+        float x = .01f;
+        for (uint32_t pad : pads) { CHECK(FlorinidaShape(FlorinidaShapePad, pad, x, .8f, .05f, .0888f, 0xFFFFFFFF) == 1); x += .065f; }
+        x = .01f;
+        for (uint32_t icon = FlorinidaMenuRadio; icon < FlorinidaMenuIconEnd; ++icon) { CHECK(FlorinidaShape(FlorinidaShapeIcon, icon, x, .6f, .05f, .0888f, 0xFFFFFFFF) == 1); x += .065f; }
+        CHECK(!FlorinidaShape(FlorinidaShapePad, 0x3000, 0, 0, .1f, .1f, ~0u) && !FlorinidaShape(FlorinidaShapePad, 0, 0, 0, .1f, .1f, ~0u));
+        CHECK(!FlorinidaShape(FlorinidaShapeIcon, 0, 0, 0, .1f, .1f, ~0u) && !FlorinidaShape(FlorinidaShapeIcon, FlorinidaMenuIconEnd, 0, 0, .1f, .1f, ~0u));
+        CHECK(!FlorinidaShape(9, 1, 0, 0, .1f, .1f, ~0u) && !FlorinidaShape(FlorinidaShapeRound, 10, 0, 0, 0, .1f, ~0u));
+        g_list->Publish();
+        if (int rc = Frames(4)) return rc;
+        if (g_bmp) CHECK(SaveBmp(g_bmp));
+        CHECK(IsColor(ReadPixel(160, 90), 10, 20, 40, 255));   // the panel
+        CHECK(IsColor(ReadPixel(65, 37), 0, 0, 255, 255));     // its corner is cut
+        const auto lit = [&](int x0, int y0, int x1, int y1, int r, int g, int b) {
+            for (int y = y0; y < y1; ++y) for (int x = x0; x < x1; ++x) if (IsColor(ReadPixel(x, y), r, g, b, 255)) return true;
+            return false;
+        };
+        CHECK(lit(6, 288, 40, 322, 120, 205, 92) && lit(47, 288, 81, 322, 240, 92, 82));  // green A, red B
+        g_ticking = true;
+        return -1;
+    }
     if (mode == "points") {  // icons over places in the world, sent by the script every frame
         g_ticking = false;
         g_list->Publish();  // an empty HUD
@@ -1051,7 +1104,7 @@ int RadialPixels() {
 int Run(const std::string& mode) {
     // The radial mode goes through the real export, which feeds the process draw list.
     shvi::draw::DrawList local;
-    shvi::draw::DrawList& list = mode == "radial" || mode == "dash" ? shvi::draw::List() : local;
+    shvi::draw::DrawList& list = mode == "radial" || mode == "dash" || mode == "shapes" || mode == "replay" ? shvi::draw::List() : local;
     const bool late = mode == "late";
     if (mode == "fp16" || mode=="photo-fp16" || mode=="bar-fp16") g.format = DXGI_FORMAT_R16G16B16A16_FLOAT;
     if(mode=="photo-r10" || mode=="bar-r10") g.format=DXGI_FORMAT_R10G10B10A2_UNORM;
@@ -1192,17 +1245,18 @@ int main(int argc, char** argv) {
     std::string mode = argc > 1 ? argv[1] : "early";
     static const char* modes[] = {"early", "late", "fp16", "fault", "drawfault", "closefault", "disable", "stale",
                                   "recreate","photo","photo-bgra","photo-fp16","photo-r10",
-                                  "bar","bar-bgra","bar-r10","bar-fp16","radial","screen","points","dash"};
+                                  "bar","bar-bgra","bar-r10","bar-fp16","radial","screen","points","dash","shapes","replay"};
     if (std::find(std::begin(modes), std::end(modes), mode) == std::end(modes)) {
         std::printf("usage: shvi_overlay_warp");
         for(auto choice:modes)std::printf(" %s",choice);
         std::printf("\n");
         return 2;
     }
-    if ((mode == "radial" || mode == "points" || mode == "dash") && argc > 2) g_bmp = argv[2];      // test only: optional screenshots
+    if ((mode == "radial" || mode == "points" || mode == "dash" || mode == "shapes") && argc > 2) g_bmp = argv[2];      // test only: optional screenshots
     if (mode == "radial" && argc > 3) g_bmpFoot = argv[3];
     if (mode == "radial" && argc > 4) g_bmpK9 = argv[4];
     if (mode == "radial" && argc > 5) g_bmpRest = argv[5];
+    if (mode == "replay") { g_replay.assign(argv + 2, argv + argc); if (g_replay.size() < 3) return 2; }
     int rc = Run(mode);
     std::printf("%s: %s (%d failed checks)\n", mode.c_str(), rc || g_failed ? "FAIL" : "PASS", g_failed);
     return rc || g_failed ? 1 : 0;

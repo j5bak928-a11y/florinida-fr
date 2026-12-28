@@ -21,6 +21,14 @@ struct FocusActions {
     // inferred. If the group is refused, the earlier Talk group is tried once before Talk goes.
     static constexpr unsigned talkDefinitions[]={0x54E757F4u,0xB45525E9u},talkKeys[]={0x7C4E820Au,0xF0D89AC9u};
     int talkSet=0; // which pair the shown group uses
+    // The same third slot carries Release beside Cuff and Search or Escort and Search. Its key also reloads and its
+    // button cancels, so only a press held for releaseHoldMs counts. Refused by the game, the two rows stay.
+    static constexpr ULONGLONG releaseHoldMs=600;
+    bool shownRelease=false;
+    ULONGLONG releaseSince=0;
+    bool releaseSent=false;
+    Ped releaseDeclined{};
+    unsigned releaseDeclinedGeneration=0;
     // A Talk completion with F or Space down (or within talkKeyGuardMs), or with another row
     // completing, shares their input: it never opens Talk and the person drops back to two rows.
     static constexpr ULONGLONG talkKeyGuardMs=300;
@@ -72,7 +80,7 @@ struct FocusActions {
     int keyRow(const KeyWatch& k)const{
         // R28: a row alone is drawn on Shift and Space is the game's Taunt. Its Space must not freeze anyone.
         if(k.bit==SpaceDown)return !shown[1].ped.valid()?-1:shown[0].action==Action::Freeze || shown[0].action==Action::Cuff?0:-1;
-        if(k.bit==RDown)return talkChild && shown[0].ped.valid()?0:-1;
+        if(k.bit==RDown)return talkChild && !shownRelease && shown[0].ped.valid()?0:-1;
         for(int i=0;i<int(shown.size());++i)if(shown[i].ped.valid() && shown[i].action==Action::AskID)return i;
         return -1;
     }
@@ -154,12 +162,13 @@ struct FocusActions {
         case Action::Drag:return "Escort";
         case Action::Search:return "Search";
         case Action::Talk:return "Talk";
+        case Action::Release:return "Release (hold)";
         default:return "";
         }
     }
     void clear(){
         if(group && vh::invoke<bool>(valid,group))vh::invoke<void>(remove,group);
-        group=0;talkChild=0;children={};shown={};held=false;talkHeld=false;shownTalk=false;heldBefore=0;padStale=doneBefore=0;
+        group=0;talkChild=0;children={};shown={};held=false;talkHeld=false;shownTalk=shownRelease=releaseSent=false;releaseSince=0;heldBefore=0;padStale=doneBefore=0;
         for(auto* k:{&spaceKey,&fKey,&rKey}){if(k->at)dropKey(*k,"focus rows removed");k->up=false;}
     }
     void declineTalk(const FieldHint& row,const char* why){
@@ -171,7 +180,7 @@ struct FocusActions {
     // stock Warn on Space. Request ID always takes B001E5ED (F), the only slot it showed F on; a lone
     // ID uses A56AF926 (or B45525E9 with Talk) and leaves FA7CD27F unrequested and ungranted.
     static unsigned keyFor(const Slots& rows,size_t i){return rows[i].action==Action::AskID?keys[1]:keys[i];}
-    bool build(const Slots& rows,size_t n,bool withTalk,TargetPrompt prompt,bool (*label)(int,const char*),int set=0){
+    bool build(const Slots& rows,size_t n,bool withTalk,TargetPrompt prompt,bool (*label)(int,const char*),int set=0,Action third=Action::Talk){
         const unsigned definition=withTalk?talkDefinitions[set]:rows[0].action==Action::AskID?definitions[2]:definitions[n];
         group=vh::invoke<int>(create,definition,Vector3{},rows[0].ped,Vector3{},TRUE,FALSE,0,FALSE,FALSE);
         if(!group || !vh::invoke<bool>(valid,group)){
@@ -191,14 +200,14 @@ struct FocusActions {
         if(withTalk){
             // Registered last, as the XML lists it. Test 6 drew B001E5ED (2nd) above FA7CD27F (1st).
             const int child=vh::invoke<int>(get,group,talkKeys[set]);
-            if(!child || !vh::invoke<bool>(WorldInteraction::valid,child) || !label(child,name(Action::Talk))){
+            if(!child || !vh::invoke<bool>(WorldInteraction::valid,child) || !label(child,name(third))){
                 clear();fleetSample(set?"Focus / Talk / child F0D89AC9 declined":"Focus / Talk / child 7C4E820A declined");return false;
             }
             vh::invoke<void>(distance,child,0x2eeead62u);
             talkChild=child;
             talkSet=set;
         }
-        shownTalk=withTalk;
+        shownTalk=withTalk && third==Action::Talk;shownRelease=withTalk && third==Action::Release;
         return true;
     }
     void grantAll(){
@@ -226,12 +235,15 @@ struct FocusActions {
         const bool wantTalk=kept?shownTalk:talk && rows[0].action!=Action::Drag &&
             (rows[0].action==Action::AskID || rows[1].action==Action::AskID) &&
             !(rows[0].ped==talkDeclined && generation==talkDeclinedGeneration);
+        const bool wantRelease=kept?shownRelease:!wantTalk && rows[1].action==Action::Search && rows[1].ped==rows[0].ped &&
+            (rows[0].action==Action::Cuff || rows[0].action==Action::Drag) && !(prompt.mask&StopEscortPrompt) &&
+            !(rows[0].ped==releaseDeclined && generation==releaseDeclinedGeneration);
         // 0.7.0 Test #9: Talk (native row or R) acts only while the live ID hint still names this group's
         // person. A group kept through a blink may still show Talk for its old person; that never talks.
         const bool talkLive=talk && hint.action==Action::AskID && !hint.native && hint.generation==generation &&
             hint.ped==rows[0].ped;
         const bool sameRows=std::equal(rows.begin(),rows.end(),shown.begin(),WorldInteraction::same);
-        if(group && (!sameRows || wantTalk!=shownTalk || !vh::invoke<bool>(valid,group))){
+        if(group && (!sameRows || wantTalk!=shownTalk || wantRelease!=shownRelease || !vh::invoke<bool>(valid,group))){
             if(sameRows && wantTalk!=shownTalk)retryAt=0; // Talk alone changed: swap groups without a gap
             // 0.8.0: another person or new rows (Freeze offered, an external freeze: Cuff/Search) replace a
             // valid group nobody pressed at once. Releasing this person's shown Cuff, dropped rows and
@@ -253,6 +265,10 @@ struct FocusActions {
             while(n<rows.size() && rows[n].ped.valid())++n;
             bool built=wantTalk && (build(rows,n,true,prompt,label) || build(rows,n,true,prompt,label,1));
             if(wantTalk && !built)declineTalk(rows[0],"refused"); // same poll: no wait for the two rows
+            if(wantRelease){
+                built=build(rows,n,true,prompt,label,0,Action::Release);
+                if(!built){releaseDeclined=rows[0].ped;releaseDeclinedGeneration=generation;}
+            }
             if(!built && !build(rows,n,false,prompt,label))return {};
             // A valid handle and a visible caption can still be disabled.
             // 074c5c69:139330/13933B and 07876A grant the individual children.
@@ -269,7 +285,7 @@ struct FocusActions {
                 slots+=hex;
             }
             fleetSample((std::string("Focus / registered / ")+name(rows[0].action)+" / "+std::to_string(n)+" /"+slots+
-                         (!shownTalk?"":talkSet?" / B45525E9 Talk F0D89AC9":" / 54E757F4 Talk 7C4E820A")).c_str());
+                         (shownRelease?" / 54E757F4 Release 7C4E820A":!shownTalk?"":talkSet?" / B45525E9 Talk F0D89AC9":" / 54E757F4 Talk 7C4E820A")).c_str());
             return {};
         }
         const unsigned in=input();
@@ -291,7 +307,9 @@ struct FocusActions {
         bool talkDone=false;
         if(talkChild){
             if(!vh::invoke<bool>(WorldInteraction::valid,talkChild)){
-                declineTalk(shown[0],"child revoked");clear();retryAt=0;return {};
+                if(shownRelease){releaseDeclined=shown[0].ped;releaseDeclinedGeneration=shown[0].generation;}
+                else declineTalk(shown[0],"child revoked");
+                clear();retryAt=0;return {};
             }
             if(vh::invoke<bool>(WorldInteraction::completed,talkChild)){done|=RDown;talkDone=!earlier(RDown);}
         }
@@ -303,6 +321,18 @@ struct FocusActions {
         const unsigned padHeld=pad.down()?padStale:0u;
         if(!(done&(in|padHeld|~(heldBefore|padStale))) && now>=nextGrant){grantAll();nextGrant=now+500;}
         if(in & (SpaceDown|FDown))keyQuietUntil=now+talkKeyGuardMs;
+        if(shownRelease){
+            // Held: the row still reads completed, or its own key or a fresh button is still down after it did.
+            const bool down=talkDone || (releaseSince && ((in&RDown) || (pad.connected && pad.fresh)));
+            if(!down){releaseSince=0;releaseSent=false;}
+            else if(!releaseSince)releaseSince=now;
+            else if(!releaseSent && now-releaseSince>=releaseHoldMs){
+                releaseSent=true;retryAt=now+500;retryCause=RetryCause::Pressed;
+                fleetSample("Focus / selected / Release held");
+                return FieldHint{Action::Release,shown[0].ped,{},nullptr,shown[0].generation};
+            }
+            talkDone=false;
+        }
         const bool talkFresh=talkDone && !talkHeld;
         talkHeld=talkDone;
         if(talkFresh){

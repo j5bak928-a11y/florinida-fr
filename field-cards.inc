@@ -2,7 +2,7 @@
 // Layout in 1080p units: y is 1/1080 of the height and x is scaled by sx, so
 // 720p, 1080p and ultrawide keep the same proportions and right safe margin.
 namespace fieldCards {
-constexpr uint32_t cardNavy=0x081d2bed, cardShadow=0x0000005a, cardTitle=0xffffffff, cardBody=0xe6eef3ff,
+constexpr uint32_t cardNavy=0x0b1629ed, cardShadow=0x0000005a, cardTitle=0xffffffff, cardBody=0xe6eef3ff,
     cardIvory=0xf4eedcff, cardKeyInk=0x0b1a26ff,
     accentTraffic=0x3ee6c1ff, accentTow=0xf2a93bff, accentDispatch=0x4da3ffff;
 constexpr float cardWidth=420, cardHeight=72, cardMargin=32, cardGap=8, cardTop=650;
@@ -15,27 +15,34 @@ struct Painter {
     // The seal is Key Lento's own.
     bool sealed() const {return api.badge && agency::selected.load()==agency::keyLento;}
     void rect(float x,float y,float w,float h,uint32_t color) const {api.rect((ox+x*k)*sx,(oy+y*k)/1080.f,w*k*sx,h*k/1080.f,color);}
+    look::Canvas canvas() const {return {ox*sx,oy/1080.f,k*sx,k/1080.f};}
     void text(const std::wstring& value,float x,float y,float pixels,uint32_t color,int font,int align=0) const {
         api.text(value.c_str(),(ox+x*k)*sx,(oy+y*k)/1080.f,pixels*k/(1080.f*.06f),color,align,font);
     }
     // Shadow, navy panel and accent rule. Returns the text inset after the optional seal.
     float frame(float x,float y,float h,uint32_t accent,bool seal) const {
-        rect(x+3,y+4,cardWidth,h,cardShadow);
-        rect(x,y,cardWidth,h,cardNavy);
-        rect(x,y,3,h,accent);
+        canvas().round(x+3,y+4,cardWidth,h,9,cardShadow);
+        canvas().round(x,y,cardWidth,h,9,cardNavy);
+        rect(x,y+10,3,h-20,accent);
         if(seal && sealed()){api.badge((ox+(x+14)*k)*sx,(oy+(y+16)*k)/1080.f,40*k*sx,40*k/1080.f);return x+66;}
         return x+16;
     }
-    // One action: accent header, white title, ivory keycap with the real binding.
-    float action(float x,float y,uint32_t accent,const std::wstring& header,const std::wstring& title,const std::wstring& key) const {
-        const float inset=frame(x,y,cardHeight,accent,true);
+    // One action: accent header, white title, and the real binding as a pad button or an ivory keycap.
+    float action(float x,float y,uint32_t accent,const std::wstring& header,const std::wstring& title,const look::Bind& bind,uint32_t icon=0) const {
+        float inset=frame(x,y,cardHeight,accent,true);
+        if(!sealed() && canvas().icon(icon,x+36,y+cardHeight*.5f,34))inset=x+66;
         float right=x+cardWidth-16;
-        if(!key.empty()){
+        const auto key=bind.name();
+        if(bind.buttons()){
+            const float wide=look::buttonsWidth(bind.chord,34);
+            canvas().buttons(bind.chord,right-wide,y+19,34);
+            right-=wide+12;
+        }else if(!key.empty()){
             float keyWidth=22;
             for(const auto c:key) keyWidth+=hudAdvance(c,15)*1.05f;
             keyWidth=std::clamp(keyWidth,56.f,170.f);
             const float keyX=right-keyWidth;
-            rect(keyX,y+20,keyWidth,32,cardIvory);
+            canvas().round(keyX,y+20,keyWidth,32,7,cardIvory);
             text(fitLabel(key,keyWidth-12,15),keyX+keyWidth*.5f,y+27,15,cardKeyInk,1,1);
             right=keyX-12;
         }
@@ -86,24 +93,23 @@ static std::pair<std::wstring,std::wstring> splitNotice(const std::wstring& valu
 // Bottom-right action stack: up to two context actions, the field action, then the transient reply.
 static void paintActionCards(float sx,unsigned actionMask,const patrol::FieldHint* field,const std::wstring* reply){
     const fieldCards::Painter cards{*hud,sx};
-    const float x=1.f/sx-fieldCards::cardWidth-fieldCards::cardMargin;
+    const float x=1.f/sx-fieldCards::cardWidth-fieldCards::cardMargin+60.f*(1.f-look::ease(look::cardsAt,look::openMs));
     float top=fieldCards::cardTop;
     uint32_t accent=fieldCards::accentDispatch;
     for(bool primary:{true,false}){
         const auto button=contextButton(actionMask,primary);
         if(!button.label)continue;
-        const UINT key=keys[primary?Freeze:Cuff];
-        top=cards.action(x,top,accent,cardHeader(L"CUSTODY"),button.label,
-            key?keyLabel(key):std::wstring(primary?L"D-pad Left":L"D-pad Right"));
+        auto bind=look::bound(primary?Freeze:Cuff);
+        bind.chord=primary?XINPUT_GAMEPAD_DPAD_LEFT:XINPUT_GAMEPAD_DPAD_RIGHT;
+        top=cards.action(x,top,accent,cardHeader(L"CUSTODY"),button.label,bind,look::actionIcon(button.action));
     }
     if(field){
-        const auto binding=fieldHotkeyLabel();
-        if(!binding.empty()){
+        if(const auto binding=look::bound(FieldAction);!binding.empty()){
             const auto [section,colour]=fieldSection(field->action);
             accent=colour;
             // HUD wording only; the gameplay label stays "Dispatch tow for marked vehicle".
             const std::wstring towOrLabel=field->action==patrol::Action::Tow?L"Request tow truck":field->label;
-            top=cards.action(x,top,accent,cardHeader(section),towOrLabel,binding);
+            top=cards.action(x,top,accent,cardHeader(section),towOrLabel,binding,look::actionIcon(field->action));
         }
     }
     if(reply)cards.notice(x,top,accent,{},*reply);

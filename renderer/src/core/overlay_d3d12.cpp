@@ -670,6 +670,7 @@ void DrawBadge(ImDrawList* dl, float x, float y, float w, float h) {
 #include "radial.inc"
 #include "points.inc"
 #include "dash-units.inc"
+#include "shapes.inc"
 
 // Two leaning slabs that meet at the top: the mark in the corner of body camera video.
 void DrawCameraMark(ImDrawList* dl,float x,float y,float w,float h) {
@@ -724,6 +725,10 @@ void DrawItems(Chain& c, ImDrawList* dl, const draw::Frame& frame, float W, floa
         if(it.kind==draw::Item::Kind::Units) {
             ImFont* bold=c.fonts[draw::kFontBold]?c.fonts[draw::kFontBold]:fallback;
             if(it.units) dash::Draw(dl,bold,*it.units,W,H);
+            continue;
+        }
+        if(it.kind==draw::Item::Kind::Shape) {
+            shapes::Draw(dl,c.fonts[draw::kFontBold]?c.fonts[draw::kFontBold]:fallback,it,W,H);
             continue;
         }
         if(it.kind==draw::Item::Kind::CameraMark) {

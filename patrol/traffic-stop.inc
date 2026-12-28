@@ -2324,7 +2324,7 @@ struct TrafficStop {
                 stopLine(curbHalt?"stopped at roadside":laneStop?"stopped in the lane":"stopped beside officer or yield",at);
                 TASK_PAUSE(driver,INT_MAX);
                 parked=true;relocating=false;parkedHazards();report(laneStop && !curbHalt?
-                    L"Nowhere to pull over, so the driver stopped in the lane. Watch for traffic as you approach.":
+                    L"Nowhere to pull over, so the driver stopped in the lane. Traffic is slowing down. Patrol backup can park behind you.":
                     L"Vehicle stopped. Approach the driver to run their ID in the MDT.");
                 // Once per stop, also when the driver is moved to another spot later.
                 if(!announced){announced=true;queueUnitEvent(UnitEvent::TrafficStop);}

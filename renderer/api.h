@@ -41,6 +41,20 @@ using FlorinidaDashFn = int (*)(const FlorinidaDashPayload*);
 // Heights of the two cases for a width of 1.
 inline constexpr float FlorinidaRadarAspect = 185.f / 620.f, FlorinidaReaderAspect = 132.f / 620.f;
 
+// Optional export "FlorinidaShape": what the plain rect and text calls cannot draw. Same thread and moment as HudApi::rect,
+// same normalized coordinates. Returns 1 if queued, 0 for a kind or value this renderer does not know.
+enum : uint32_t {
+    FlorinidaShapeRound,               // value: corner radius in tenths of a 1080p pixel
+    FlorinidaShapeIcon,                // value: FlorinidaRadialIcon or FlorinidaMenuIcon; alpha under 60% draws it muted
+    FlorinidaShapePad                  // value: one XINPUT_GAMEPAD_* bit, or D-pad bits together; twice as wide for LB and RB
+};
+enum FlorinidaMenuIcon : uint32_t {
+    FlorinidaMenuRadio = 100, FlorinidaMenuPin, FlorinidaMenuGear, FlorinidaMenuNotebook, FlorinidaMenuLight, FlorinidaMenuFire,
+    FlorinidaMenuCheck, FlorinidaMenuCross, FlorinidaMenuClock, FlorinidaMenuPistol, FlorinidaMenuShirt, FlorinidaMenuWrench,
+    FlorinidaMenuList, FlorinidaMenuStation, FlorinidaMenuCone, FlorinidaMenuIconEnd
+};
+using FlorinidaShapeFn = int (*)(uint32_t kind, uint32_t value, float x, float y, float w, float h, uint32_t rgba);
+
 // 0.8.0 radial action wheel, an optional separate export (HudApi above is unchanged).
 // Resolve with GetProcAddress(renderer,"FlorinidaRadial"); an older renderer has none, so null means
 // "no wheel". Call it on the same thread as HudApi, between drawing and HudApi::publish. The renderer

@@ -30,6 +30,13 @@ void DrawList::AddPortrait(std::uint64_t token,float x,float y,float w,float h,f
     back_.push_back(std::move(item));
 }
 
+void DrawList::AddShape(std::uint64_t what, float x, float y, float w, float h, std::uint32_t rgba) {
+    Item item;
+    item.kind = Item::Kind::Shape;
+    item.x = x; item.y = y; item.w = w; item.h = h; item.rgba = rgba; item.token = what;
+    back_.push_back(std::move(item));
+}
+
 void DrawList::AddUnits(Units units) {
     Item item;
     item.kind = Item::Kind::Units;

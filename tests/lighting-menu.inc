@@ -162,7 +162,7 @@ static void exerciseLightingMenu(){
     const auto press=[](UINT key){require(editKey(key,true) && editKey(key,false));};
     // A preset shortcut persists and runs its own row.
     changePage(Page::Lighting);tap(VK_DOWN);
-    require(selected==1);expectRow(L"Crossfire");expectRow(L"F2 Cycle");
+    require(selected==1);expectRow(L"Crossfire");expectRow(L"F2");expectRow(L"Cycle");
     startRowEdit();require(editingRow.has_value());press(VK_F9);
     rowBindings={};loadRowBindings();
     require(rowBindings[VK_F9] && rowBindings[VK_F9]->page==Page::Lighting && rowBindings[VK_F9]->label==L"Crossfire" && !rowBindings[VK_F10]);

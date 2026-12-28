@@ -42,6 +42,7 @@ static const std::vector<Choice>& dispatchSettingsRows() {
     dispatchRows.clear();
     for(size_t i=0;i<dispatchLabels.size();++i)
         dispatchRows.push_back({dispatchLabels[i].c_str(),{},"",Tool::DispatchSetting,int(i)});
+    dispatchRows.push_back({tutorial::rowLabel(),{},"",Tool::Tutorial});
     return dispatchRows;
 }
 static const wchar_t* dispatchSettingsDetail(size_t row) {

@@ -119,6 +119,7 @@ struct Responders {
         bool fireSeen=false;
         // Ground units only. Survives a new curb for the same moving subject.
         ULONGLONG stoppedSince=0;
+        bool laneCover=false; // parks behind a car stopped in a live lane, lights on
         enum class FootOrder { Walk, Continue, Blocked };
         FootOrder approachOrder(Ped target,float gap,ULONGLONG now,const Vector3* officerAt=nullptr,const Vector3* targetAt=nullptr){
             const bool tracked=officerAt && targetAt;
@@ -254,6 +255,9 @@ struct Responders {
         }
         return {};
     }
+    bool patrolAssigned() const {
+        return std::any_of(units.begin(),units.end(),[](const Unit& u){return u.car.valid() && types[u.kind].action==Action::RequestGround;});
+    }
     static Ped backupSubject(Ped me) {
         if(!exists(me))return {};
         const auto driver=groundPursuit(me).driver;
@@ -344,6 +348,7 @@ struct Responders {
         u.scene=subject.valid()?position(subject):officerAt;
         if(!gps::validDestination({u.scene.x,u.scene.y,u.scene.z}) ||
            !roadApproachAt(u.scene,u.curb,start,heading,false,subject.valid()?&officerAt:nullptr))return false;
+        if(LaneGuard::spot(u.curb))u.laneCover=true;
         fleetSample(subject.valid()?"Backup / spawn road search anchored at suspect":
                                     "Backup / no valid suspect / anchored at officer");
         char sample[150];
@@ -2364,7 +2369,8 @@ struct Responders {
                     if(u.focus!=sceneSubject)u.stoppedSince=now;
                     u.scene=position(sceneSubject);u.focus=sceneSubject;u.nextDrive=now+4000;
                     float course=0;Vector3 destination{};
-                    u.needsCurb=!roadPoint(u.scene,destination,course,42.f);
+                    u.laneCover=sceneSubject==trafficStop.driver && LaneGuard::spot(destination);
+                    u.needsCurb=!u.laneCover && !roadPoint(u.scene,destination,course,42.f);
                     if(!u.needsCurb){
                         u.curb=destination;
                         TASK_VEHICLE_DRIVE_TO_COORD(u.crew,u.car,u.curb,17.f,0,GET_ENTITY_MODEL(u.car),786468,6.f,0.f);
@@ -2396,9 +2402,11 @@ struct Responders {
             const float sceneRange=distance(point,u.scene);
             u.nearestScene=(std::min)(sceneRange,u.nearestScene);
             // A vehicle following the traffic network can pass parallel to the target curb on a divided road.
-            const bool passed=sceneRange<=68.f && std::abs(point.z-u.scene.z)<6.f && u.nearestScene<=60.f &&
+            const bool passed=(!u.laneCover || now-u.lastProgress>=8000) && sceneRange<=68.f && std::abs(point.z-u.scene.z)<6.f && u.nearestScene<=60.f &&
                 u.startDistance-u.nearestScene>=6.f && sceneRange-u.nearestScene>=.65f;
             const float curbRange=distance(point,u.curb);
+            // Slow enough to stop short of the cars it covers.
+            if(u.laneCover && curbRange<=50.f && vh::runtime.exists(TrafficStop::cruiseSpeed))vh::invoke<void>(TrafficStop::cruiseSpeed,u.crew,7.f);
             if(curbRange+2.f<u.routeBest || !u.lastProgress){
                 // A long route is not a failed one while the car keeps closing on the curb.
                 if(s.action==Action::RequestGround && u.lastProgress)u.expires=(std::max)(u.expires,now+60000);
@@ -2426,7 +2434,7 @@ struct Responders {
                 return;
             }
             u.phase=Phase::Parking;u.nextBrake=0;
-            if(twoPerson(s.action))signal(u.car,true,false);
+            if(twoPerson(s.action) || (u.laneCover && LaneGuard::holding()))signal(u.car,true,false);
             else signal(u.car,false);
         }
         if(u.phase==Phase::Parking) {

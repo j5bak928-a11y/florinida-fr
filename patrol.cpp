@@ -405,6 +405,7 @@ void passengerEvents(Ped passenger,bool block) {
 }
 void forgetPrisonerSeat() { transport={}; prisonerSeat=-2; seatRetryDeadline=0; nextSeatAttempt=0; seatIssued=false; seatDriver={}; seatReclaims=0; seatExit={}; }
 bool freezeOwnsTasks=false;
+ULONGLONG seatedAt=0; // the last Seat order: "Take prisoner out" waits, so a second press does not undo it
 #include "patrol/resistance.inc"
 #include "patrol/native-custody.inc"
 #include "patrol/cuff-prop.inc"
@@ -766,6 +767,7 @@ Context contextFor(Ped me,std::optional<Entity> sampled={}) {
     return c;
 }
 Entity fieldTarget();
+Ped looseInReach(Ped me); // patrol/walk-up.inc
 // Action wheel only: the one standing cuffed prisoner in reach while nobody else is focused. contextFor keeps
 // Search and Escort behind direct focus, so the native rows and keys never see this. Read for the published
 // wheel and again when its request runs. Another person of ours in reach makes it ambiguous: aim to choose.
@@ -793,6 +795,8 @@ unsigned flagsFor(Action a) {
         default:return 0;
     }
 }
+// The focus rows also carry Release. The radio's own Release needs no focused person, so flagsFor() leaves it out.
+unsigned rowFlags(Action a) {return a==Action::Release?EscortPrompt|FrozenPrompt:flagsFor(a);}
 bool beginEscort(Ped me) {
     if(!IS_PED_ON_FOOT(me) || !subjectOnGround(suspect) || !closeTo(me,suspect,3.f)) return false;
     if(!playerEscort.begin(me,suspect,true))return false;
@@ -1017,10 +1021,10 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
             target.valid() && closeTo(me,target,2.5f) &&
             (target==suspect || frozenSubject(target) || eligible(me,target,2.5f,TargetUse::Cuff));
         // A wheel Search or Escort without focus: still the same sole prisoner in reach right now.
-        const bool beside=fromWheel && (action==Action::Search || action==Action::Drag) &&
-            target.valid() && wheelPrisoner(me)==target;
+        const bool beside=fromWheel && target.valid() && (action==Action::Search || action==Action::Drag?wheelPrisoner(me)==target:
+            action==Action::Freeze && looseInReach(me)==target);
         if(blink)fleetSample("Focus / cuff press kept through focus blink");
-        else if(!beside && (!target.valid() || current.target!=target || !(current.mask&flagsFor(action)))) return L"Target changed or out of reach.";
+        else if(!beside && (!target.valid() || current.target!=target || !(current.mask&rowFlags(action)))) return L"Target changed or out of reach.";
         if(action==Action::Seat && (current.door.car!=selectedDoor.car || current.door.seat!=selectedDoor.seat)) return L"Passenger door changed. Try again.";
     }
 
@@ -1278,7 +1282,7 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         }
         if(!exists(car) || GET_PED_IN_VEHICLE_SEAT(car,seat)!=suspect) return failedPlacement();
         cuffedHold={};
-        stage=Custody::Seated; transport=car; prisonerSeat=seat; seatRetryDeadline=0; nextSeatAttempt=0; seatIssued=false;
+        stage=Custody::Seated; seatedAt=GetTickCount64(); transport=car; prisonerSeat=seat; seatRetryDeadline=0; nextSeatAttempt=0; seatIssued=false;
         seatDriver=GET_PED_IN_VEHICLE_SEAT(car,-1); seatReclaims=0; seatExit={};
         // 0.8.12:31:58: a street prisoner left as the driver got in, whatever hold they had. Callout
         // suspects, claimed since they were created, stayed. Claim them too; reset() lets go with custody.
@@ -2496,6 +2500,7 @@ TrafficStop trafficStop;
 bool heldAtStop(Ped p){return trafficStop.holds(p);}
 void leaveStopHold(Ped p){trafficStop.handOver(p);}
 void backupTransmission(unsigned generation,unsigned number,bool unavailable);
+#include "patrol/lane-guard.inc"
 #include "patrol/responders.inc"
 bool nearbyRoster(Ped me,std::vector<Ped>& roster){return Responders::readNearbyPeds(me,roster);}
 bool PickupUnit::locateApproach(Ped me,Vector3& curbPoint,Vector3& start,float& heading){
@@ -2697,6 +2702,10 @@ bool photograph(Ped who,Ped me,unsigned generation,uint64_t token,PortraitCaptur
 MdcScreen mdcScreen; // outlives a script restart, so the camera is always given back
 #include "patrol/station-doors.inc"
 #include "patrol/station-icons.inc"
+// What this stop already settled, for the next prompt at the car (walk-up.inc). Script fiber only.
+struct StopSeen { std::vector<Ped> licences; Ped blown{},ticketed{}; int bac=0; bool refused=false;
+    bool licence(Ped p) const {return std::find(licences.begin(),licences.end(),p)!=licences.end();}
+} stopSeen;
 std::wstring askID(Ped me,Ped pinned,unsigned generation,bool fromWorld=false) {
     if(!IS_PED_ON_FOOT(me)) return L"Step outside and approach the person or their window.";
     const auto who=selectIDSubject(me,pinned);
@@ -2709,6 +2718,10 @@ std::wstring askID(Ped me,Ped pinned,unsigned generation,bool fromWorld=false) {
     std::lock_guard<std::mutex> lock(gate);
     if(!desired.duty || generation!=shift) return L"ID request cancelled. Shift ended.";
     presentedSubject=card;
+    if(!stopSeen.licence(who)){
+        if(stopSeen.licences.size()>=16)stopSeen.licences.erase(stopSeen.licences.begin());
+        stopSeen.licences.push_back(who);
+    }
     return L"Subject presented identification.";
 }
 #include "patrol/patrol-intel.inc"
@@ -3071,6 +3084,7 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
             if(shift==r.shift && recoveryUnit.markedShift==shift)confirmedTowMark=recoveryUnit.marked;
             return response;
         }
+        case Action::Unseat: return unseatPrisoner(me,r.target);
         case Action::PartnerCuff: case Action::PartnerSearch: return responders.orderPartner(me,r.shift,r.action);
         case Action::TakeBags: return evidenceDesk.takeBags(me,GetTickCount64());
         case Action::CollectEvidence: return evidenceDesk.collect(me,GetTickCount64());
@@ -3623,7 +3637,7 @@ void run() {
                         // The radio opens the same dialogue as physical H, once, after its own live check.
                         nativeTalk=*pressed;nativeTalkAt=tick;
                         sampleLocked("Focus / Talk / handed to dialogue");
-                    }else if(flagsFor(action)){
+                    }else if(rowFlags(action)){
                         // One press, one request. A row kept through a prompt blink may meet a
                         // momentary mask: custody() re-checks the live context itself. Only a
                         // different focused person drops the press, and says so.
@@ -3722,7 +3736,10 @@ void run() {
                         std::lock_guard<std::mutex> lock(gate);
                         if(shift==generation)confirmedTowMark=recoveryUnit.markedShift==shift?recoveryUnit.marked:Vehicle{};
                     }
-                    else {responders.update(PLAYER_PED_ID(),now.duty,generation);releaseEmsHeld(now.duty);}
+                    else {
+                        responders.update(PLAYER_PED_ID(),now.duty,generation);releaseEmsHeld(now.duty);
+                        laneGuard.tick(PLAYER_PED_ID(),now.duty,responders.patrolAssigned(),GetTickCount64());
+                    }
                 } catch(const vh::Missing& missing) {
                     if(lastMissing!=missing.id) {report(L"A service interface is unavailable on this build.");lastMissing=missing.id;}
                 }
@@ -3957,6 +3974,10 @@ std::optional<IntelReport> takeIntel(){
     auto event=std::move(intelQueue.front());
     intelQueue.pop_front();
     return event;
+}
+bool takeLaneCover() {
+    std::lock_guard<std::mutex> lock(gate);
+    return std::exchange(laneCoverWanted,false);
 }
 std::optional<UnitEvent> takeUnitEvent() {
     std::lock_guard<std::mutex> lock(gate);

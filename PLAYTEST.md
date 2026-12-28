@@ -20,6 +20,10 @@ Do these first if time is short.
 - **Court** — Book someone with evidence and someone without. Pass: the review shows a strong and a weak case, and the results match after the hearing.
 - **Breath test** — Stand beside a stopped driver and choose **Breath Test** on the wheel's Scene page, or ask about drinking under Talk first. Pass: your officer turns to the driver and holds the tester out to them, then 5 seconds of blowing with sound, then the reading shows. It stays the same if you repeat it. A failed test lists as evidence for driving under the influence.
 - **New calls** — Take one **Street fight** and one **Suspicious person** from the dispatch board. Pass: both can be finished, and nobody in the fight has a weapon.
+- **Tutorial and controller buttons** — Start the tutorial from the last row of the duty page and follow it with a controller, then touch the keyboard. Pass: each card ends when you do what it says, and the buttons shown switch between controller and keys.
+- **Stop prompts** — Stop a car and use only the game's prompt: ID and breath test at the window, cabin at a door, trunk at the back. Pass: each prompt fits where you stand, and the stop ends from the window.
+- **Prisoner and K9 prompts** — Take a seated prisoner out at their door, then stand beside your dog. Pass: the prisoner steps out under your control, and the dog stays, follows, loads and unloads.
+- **Lane stop** — Stop a car beside a long wall or steep bank and request backup. Pass: traffic slows behind you and the patrol car parks behind yours.
 - **Backup on serious calls** — Switch it on in the Dispatch settings, then take Shots fired. Pass: one unit is sent when you arrive.
 - **Cones and barriers** — On foot, place a cone and a barrier from the wheel's Scene page or from Police services, **Scene and evidence**. Pass: they stand on the ground in front of you, 12 at most, and **Remove cones and barriers** clears them.
 - **Backup in a line** — In a car chase, request backup two or three times. Pass: one car chases, the others follow it in a line, and another takes over if the first drops out.

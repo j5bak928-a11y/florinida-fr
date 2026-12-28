@@ -99,6 +99,29 @@ void exerciseFocusActions(){
     expect(!focus.poll({},another,5,9400,label) && live && removed==8 && labels[0]=="Cuff" && labels[1].empty());
     expect(!focus.poll({},another,5,10000,label) && live && labels[0]=="Cuff");
     focus.clear();
+    // Release: a third row beside Cuff and Search, or Escort and Search. It has to be held, since R also reloads.
+    {
+        F r;r.input=[]()->unsigned{return F::Foreground;};
+        presses=0;
+        const patrol::TargetPrompt held3{patrol::CuffPrompt|patrol::SearchPrompt|patrol::FrozenPrompt,other,{}};
+        expect(!r.poll(id,held3,5,20000,label) && live && definition==0x54E757F4u && labels[0]=="Cuff" && labels[1]=="Search" && labels[2]=="Release (hold)" && grants[2]==1);
+        presses=102;expect(!r.poll(id,held3,5,20100,label) && !r.poll(id,held3,5,20500,label));
+        presses=0;expect(!r.poll(id,held3,5,20600,label));                       // a tap does nothing
+        presses=102;expect(!r.poll(id,held3,5,20700,label));
+        press=r.poll(id,held3,5,21350,label);expect(press && press->action==A::Release && press->ped==other && !r.poll(id,held3,5,21400,label));
+        presses=0;r.clear();
+        const patrol::TargetPrompt cuffed3{patrol::EscortPrompt|patrol::SearchPrompt,other,{}};
+        expect(!r.poll({},cuffed3,5,23000,label) && labels[0]=="Escort" && labels[1]=="Search" && labels[2]=="Release (hold)");
+        r.clear();
+        // The game refuses three rows: the two that matter stay.
+        refuseTalkGroup=true;
+        expect(!r.poll({},cuffed3,5,25000,label) && live && definition==0xA56AF926u && labels[0]=="Escort" && labels[1]=="Search" && labels[2].empty());
+        r.clear();refuseTalkGroup=false;
+        // Never beside a walking escort, or where Talk stands.
+        const patrol::TargetPrompt walking{patrol::StopEscortPrompt,other,{}};
+        expect(!r.poll({},walking,5,27000,label) && labels[0]=="Stop escort" && labels[2].empty());
+        r.clear();
+    }
     // 0.8.0: a valid, unpressed group is replaced at once by another person or new rows (external freeze
     // -> Cuff/Search). Post-selection quiet (native, key fallback, and a native press whose deadline
     // equals the build's), failure backoff and an invalid group keep their delays.
@@ -369,11 +392,11 @@ void exerciseFocusActions(){
         expect(!t.poll(idAt(11),freezeOnly,11,44300,label,true) && live && labels[2]=="Talk");
         before=removed;
         expect(!t.poll(idAt(11),{},11,44400,label,false) && live && removed==before && labels[2]=="Talk");
-        // Never beside Cuff/Search (no Request ID row there).
+        // Never beside Cuff/Search (no Request ID row there): Release stands there.
         t.clear();
         const patrol::TargetPrompt frozenPrompt{patrol::CuffPrompt|patrol::SearchPrompt|patrol::FrozenPrompt,other,{}};
-        expect(!t.poll(idAt(12),frozenPrompt,12,45100,label,true) && live && definition==0xA56AF926u &&
-               labels[0]=="Cuff" && labels[1]=="Search" && labels[2].empty());
+        expect(!t.poll(idAt(12),frozenPrompt,12,45100,label,true) && live && definition==0x54E757F4u &&
+               labels[0]=="Cuff" && labels[1]=="Search" && labels[2]=="Release (hold)");
         t.clear();
         // 0.7.0 Test #9: Talk no longer needs Freeze. Unfrozen (CuffPrompt alone): no Cuff row, Request ID
         // on F (B001E5ED) and Talk; FA7CD27F is neither requested nor granted.

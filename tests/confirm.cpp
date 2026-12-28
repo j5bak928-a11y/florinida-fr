@@ -185,6 +185,8 @@ static void expectRow(const wchar_t* label) {
 #include "radial-input.inc"
 #include "k9-radio.inc"
 #include "field-cards.inc"
+#include "look.inc"
+#include "tutorial.inc"
 #include "mdt-catalog.inc"
 static void exerciseHandheld() {
     // The radio publishes only its real open state; the script tick owns props.
@@ -496,6 +498,7 @@ static void exerciseLicenseWorkflow() {
 }
 static void exerciseRadioLayout() {
     opened=true; state=State::Available; menu=Page::Patrol;
+    look::openedAt=0; // at rest, not on its way up
     positionNote=L""; selected=choices(state).size()-1;
     for(const RECT bounds:{RECT{0,0,2560,1440},RECT{0,0,3440,1440},RECT{0,0,1280,960}}) {
         testClient=bounds; minX=minY=1; maxX=maxY=0;
@@ -1449,6 +1452,8 @@ int main(int argc,char** argv) {
         exerciseK9Radio();
         exerciseRadialInput();
         exerciseFieldCards();
+        exerciseLook();
+        exerciseTutorial();
         puts("Passed Tools navigation, coordinate entry, confirmation, F7/F8 pass-through and acceptance with no GPS manager.");
     } catch (const std::exception& e) {puts(e.what());return 1;}
 }

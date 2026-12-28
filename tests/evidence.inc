@@ -4,7 +4,7 @@
     static Vector3 evAt{};static bool evCuffed=false,evStolen=false,evGone=false,evArmed=false,evFled=false,evLaw=false,evTowed=false;
     static int evDoors=0,evShut=0;static float evSpeed=0.f;
     static uint64_t evItems[]{0,0,3,0,0,0x11u,0x12u,0xf30b0622u};static bool evLoot=false;static unsigned evPart=0,evOff=0,evOn=0;
-    static bool evFloor=false;static std::vector<std::pair<Object,uint64_t>> evLaid;static int evErased=0;static const Object evGameBox{1990,1};
+    static bool evSeated=false;static bool evFloor=false;static std::vector<std::pair<Object,uint64_t>> evLaid;static int evErased=0;static const Object evGameBox{1990,1};
     // Both cars face +y. The stopped one is at the origin, the patrol car 40 m behind it.
     const auto evCall=vh::runtime.call;const auto evExists=vh::runtime.exists;const auto evSpawn=vh::runtime.spawnObject;
     const auto evStop=std::make_pair(trafficStop.vehicle,trafficStop.driver);const auto evFleet=lastFleetCar;const bool evPursuit=trafficStop.pursuit;
@@ -21,6 +21,7 @@
             case 0x6C660BB25792A0F9ull:put(args.at(0)==evMe.a?evAt:args.at(0)==evGameBox.a?Vector3{0,-1.9f,.1f,0}:args.at(0)==evDriver.a?Vector3{evFled?60.f:-.5f,.3f,0,0}:Vector3{0,carY,0,0});break;
             case 0xD3651963B68394E5ull:std::memcpy(&p,&args.at(2),sizeof p);p.y-=carY;put(p);break; // world to car
             case 0x4C80A64DFE011982ull:ret[0]=args.at(0)==evMe.a;break; // IS_PED_ON_FOOT
+            case 0x8F49AC9944BF22DDull:if(evSeated && int(args.at(2))==-1)std::memcpy(ret,&evDriver,sizeof evDriver);break;
             case 0x436EF97A8B1AA64Cull:ret[0]=evCuffed;break;
             case 0x5ACC207E04945AEFull:std::memcpy(ret,&evSpeed,sizeof evSpeed);break;
             case EvidenceDesk::stolenFlag:ret[0]=evStolen;break;
@@ -77,13 +78,13 @@
     evSpeed=1.4f;desk.tick(evMe,true,5,evNow+=700);evSpeed=0.f;desk.tick(evMe,true,5,evNow+=300);expect(padWanted==GearVisual::PadWalk);
     desk.tick(evMe,true,5,evNow+=700);expect(padWanted==GearVisual::Pad); // written on while standing
     padWalkOff=true;evSpeed=1.4f;desk.tick(evMe,true,5,evNow+=50);expect(!padWanted);evSpeed=0.f;padWalkOff=false;desk.tick(evMe,true,5,evNow+=700);
-    serve(50);expect(!desk.open() && !padWanted && steps()==std::vector<Step>{Step::Asked,Step::Signed});
+    stopSeen={};serve(50);expect(stopSeen.ticketed==evDriver && !stopSeen.refused);expect(!desk.open() && !padWanted && steps()==std::vector<Step>{Step::Asked,Step::Signed});
     print(false,false);serve(9);expect(!desk.open() && steps()==std::vector<Step>{Step::Asked,Step::Refused}); // 10 in 100
     print(false,true);serve(0);expect(steps()==std::vector<Step>{Step::Asked,Step::Signed}); // a warning is never refused
     // A court violation: one final warning first, then the refusal is resisting.
     const bool evDuty=std::exchange(desired.duty,true);
-    print(true,false);serve(0);expect(desk.open() && steps()==std::vector<Step>{Step::Asked} && !(observedCharges(evDriver)&TicketDesk::resisting));
-    serve(49);expect(!desk.open() && steps()==std::vector<Step>{Step::Asked,Step::Refused} && observedCharges(evDriver)&TicketDesk::resisting);
+    print(true,false);serve(0);expect(!stopSeen.ticketed.valid());expect(desk.open() && steps()==std::vector<Step>{Step::Asked} && !(observedCharges(evDriver)&TicketDesk::resisting));
+    serve(49);expect(stopSeen.ticketed==evDriver && stopSeen.refused);expect(!desk.open() && steps()==std::vector<Step>{Step::Asked,Step::Refused} && observedCharges(evDriver)&TicketDesk::resisting);
     desired.duty=evDuty;
     print(false,false);desk.tick(evMe,true,5,evNow);evGone=true;desk.tick(evMe,true,5,evNow);evGone=false;
     expect(!desk.open() && steps()==std::vector<Step>{Step::Void});
@@ -175,12 +176,14 @@
     evAt={-1.2f,.3f,0,0};
     {std::lock_guard<std::mutex> lock(gate);sceneNotices.clear();breathTests.startLocked(evDriver,8,1000);}
     breathTests.tick(evMe,true,1000+breathRaiseMs-1);expect(!breathTester().since && testerWanted);breathTests.tick(evMe,true,6000);breathTests.tick(evMe,true,10900);expect(breathTester().since==6000 && !breathTester().done && !notices() && testerWanted && GearVisual::wantedItem()==GearVisual::Tester);
-    breathTests.tick(evMe,true,11000);{std::lock_guard<std::mutex> lock(gate);expect(breathView.done==11000 && breathView.bac==8);}expect(notices()==1 && found().size()==1 && !breathTests.since);
+    breathTests.tick(evMe,true,11000);{std::lock_guard<std::mutex> lock(gate);expect(breathView.done==11000 && breathView.bac==8);}expect(notices()==1 && found().size()==1 && !breathTests.since && stopSeen.blown==evDriver && stopSeen.bac==8);
     breathTests.tick(evMe,true,11000+breathReadMs-1);expect(testerWanted && breathTests.busy(11000+breathReadMs-1) && !breathTests.busy(11000+breathReadMs));breathTests.tick(evMe,true,11000+breathReadMs);expect(!testerWanted); // held up until the reading is gone
     {std::lock_guard<std::mutex> lock(gate);sceneNotices.clear();breathTests.startLocked(evDriver,8,1000);}
     evAt={-7.f,.3f,0,0};breathTests.tick(evMe,true,2900);expect(breathTests.since==1000); // as far as it can start
     evAt={0,-20.f,0,0};breathTests.tick(evMe,true,3000);expect(!breathTests.since && !breathTester().since && found().empty());
     {std::lock_guard<std::mutex> lock(gate);sceneNotices.clear();}desired.duty=on;evAt=at;}
+#include "stop-prompts.inc"
+#include "lane-guard.inc"
     // A car whose driver fled the stop: the stop is over, the car can still be searched.
     trafficStop.vehicle={};trafficStop.driver={};evidenceDesk.stopCar=evCar;evidenceDesk.stopDriver=evDriver;evidenceDesk.forced=99;evFled=true; // 99: a driver still there would refuse
     const bool evOnDuty=std::exchange(desired.duty,true);

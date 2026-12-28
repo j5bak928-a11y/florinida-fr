@@ -82,6 +82,7 @@ void Centred(ImDrawList* dl, ImFont* font, float size, ImVec2 c, ImU32 col, cons
     dl->AddText(font, size, ImVec2(std::round(c.x - ts.x * .5f), std::round(c.y - size * .5f)), col, b, e);
 }
 }  // namespace radial
+namespace shapes { bool PadButton(ImDrawList* dl, ImFont* bold, std::uint32_t value, ImVec2 a, ImVec2 b, float alpha); }
 
 void DrawRadial(Chain& c, ImDrawList* dl, const draw::Radial& w, float W, float H) {
     using namespace radial;
@@ -163,5 +164,19 @@ void DrawRadial(Chain& c, ImDrawList* dl, const draw::Radial& w, float W, float 
     const float padX = fs * .9f, padY = fs * .35f;
     dl->AddRectFilled(ImVec2(fc.x - ts.x * .5f - padX, fc.y - fs * .5f - padY),
                       ImVec2(fc.x + ts.x * .5f + padX, fc.y + fs * .5f + padY), kFooterBack, fs);
-    Centred(dl, regular, fs, fc, kFooterInk, footer.data(), footer.data() + footer.size());
+    // With a pad, a lone A, B, X or Y in the footer is drawn as that button.
+    float penX = fc.x - ts.x * .5f;
+    for (size_t i = 0; i < footer.size();) {
+        size_t end = footer.find(' ', i);
+        if (end == std::string::npos) end = footer.size();
+        while (end < footer.size() && footer[end] == ' ') ++end;
+        const std::string word = footer.substr(i, end - i), bare = word.substr(0, word.find(' '));
+        const float wide = regular->CalcTextSizeA(fs, FLT_MAX, 0, word.data(), word.data() + word.size()).x;
+        const std::uint32_t button = !w.controller || bare.size() != 1 ? 0 : bare == "A" ? 0x1000 : bare == "B" ? 0x2000 : bare == "X" ? 0x4000 : bare == "Y" ? 0x8000 : 0;
+        const float middle = penX + regular->CalcTextSizeA(fs, FLT_MAX, 0, bare.data(), bare.data() + bare.size()).x * .5f, r = fs * .62f;
+        if (!button || !bold || !shapes::PadButton(dl, bold, button, ImVec2(middle - r, fc.y - r), ImVec2(middle + r, fc.y + r), 1.f))
+            dl->AddText(regular, fs, ImVec2(std::round(penX), std::round(fc.y - fs * .5f)), kFooterInk, word.data(), word.data() + word.size());
+        penX += wide;
+        i = end;
+    }
 }

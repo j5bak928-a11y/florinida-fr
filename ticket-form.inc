@@ -208,16 +208,19 @@ static void paintTicketDesk(float screenX,const terminal::Paper& p) {
     const auto& rows=choices(state);
     const auto note=wrapHud(positionNote,side-32,18,4);
     const float height=104+44.f*rows.size()+(note.empty()?0.f:14+21.f*note.size());
-    rect(0,0,side,height,0x142a3af5);
-    text(title(),16,12,27,0xffffffff,1);
-    text(L"The driver's details are filled in for you.",16,44,17,0xc7d8dcff);
+    const look::Canvas at{desk,top,dx,dy};
+    at.round(0,0,side,height,10,0x0b1629f5);
+    text(title(),16,12,27,look::ink,1);
+    text(L"The driver's details are filled in for you.",16,44,17,look::muted);
     float y=70;
     for(size_t i=0;i<rows.size();++i,y+=44){
         const bool active=i==selected;
-        rect(10,y,side-20,40,active?0x006a70ff:0x203949ff);
-        if(active)rect(10,y,4,40,0xd9ba79ff);
+        at.round(10,y,side-20,40,7,active?look::chosen:look::slot);
+        if(active)rect(10,y+9,3,22,look::gold);
         text(fitLabel(rows[i].label,side-50,21),24,y+9,21,0xffffffff,active?1:0);
     }
     for(const auto& line:note){text(line,16,y+8,18,0xffd98aff);y+=21;}
-    text(L"\u2191\u2193 Browse    Enter Change    \u2190 Back",16,height-27,17,0xc7d8dcff);
+    float next=at.hint(look::browseBind(),L"Browse",16,height-31,22);
+    next=at.hint(look::chooseBind(),L"Change",next,height-31,22);
+    at.hint(look::backBind(),L"Back",next,height-31,22);
 }

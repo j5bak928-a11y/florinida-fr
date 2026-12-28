@@ -33,6 +33,12 @@ FFR now covers all of Leonida: 17 departments, calls anywhere on the map, printe
 
 **Easier to use**
 
+- **First-shift tutorial.** Cards teach the controls while you play. Skip or replay them from the last row of the duty page or Dispatch settings.
+- **New look.** Icons on every row, a clearer highlight, softer opening and one style for the radio, MDT and cards.
+- **Controller buttons on screen.** Menus show controller buttons or keys, whichever you used last.
+- **Traffic stops by prompt.** ID, breath test, driver out, searches and the end of the stop, from where you stand.
+- **Prisoner and K9 prompts.** Take a prisoner out of the car, and tell your dog to stay, follow, load or unload.
+- **Safer lane stops.** Traffic slows behind a car stopped in the lane, and backup parks behind it.
 - **Hold Y to bind.** On a controller, a stray tap in the radio no longer starts a new binding.
 - **Dimmed rows.** Rows that cannot work yet are dimmed and say why. A row that needs a station point marks it on your map.
 - **More prompts beside you.** Search a prisoner, call EMS for an injured person and ask a passenger for ID without opening the radio.
